@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f5f7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Golf Intel" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Golf Intelligence</title>
+  <meta name="description"
+    content="Golf Intelligence — iPhone-first scorecard decks, AI Caddie debriefs, and PGA Coach chat." />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+
+<body>
+  <!-- Full-Screen 503 Service Unavailable Gate (hides entire app when API/DB is down) -->
+  <section id="service-down-screen" class="service-down hidden" role="alert" aria-live="assertive">
+    <div class="service-down-card">
+      <div class="service-code" id="service-error-code">503</div>
+      <h1>Service Unavailable</h1>
+      <p id="service-error-message">
+        Golf Intelligence is temporarily offline while we restore the database. Please try again in a moment.
+      </p>
+      <button type="button" id="btn-retry-service" class="btn btn-primary btn-pill">
+        Try Again
+      </button>
+    </div>
+  </section>
+
+  <!-- Floating Dynamic-Island-Style Toast (never shifts layout) -->
+  <div id="toast-pill" class="toast-pill hidden" role="status" aria-live="polite"></div>
+
+  <!-- Main App Shell (completely hidden until health check passes) -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Frosted Glass Top Navigation Bar -->
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">⛳</span>
+          <span class="brand-title">Golf Intelligence</span>
+        </div>
+
+        <nav id="desktop-nav" class="primary-nav hidden" aria-label="Main navigation">
+          <button type="button" class="nav-btn active" data-view="setup">New Round</button>
+          <button type="button" class="nav-btn" data-view="scorecard">Scorecard</button>
+          <button type="button" class="nav-btn" data-view="rounds">Rounds</button>
+        </nav>
+
+        <button type="button" id="user-chip" class="user-chip hidden" aria-label="Open Profile">
+          <div id="user-avatar" class="user-avatar" aria-hidden="true">G</div>
+          <span id="user-display-name" class="user-name">Golfer</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- Segmented Workflow Stage Bar -->
+      <div id="stage-stepper" class="stage-stepper hidden" aria-label="Round progress">
+        <button type="button" class="stage-step is-active" data-step="setup">
+          <span class="stage-index">1</span>
+          <span class="stage-label">Setup</span>
+        </button>
+        <button type="button" class="stage-step" data-step="scorecard">
+          <span class="stage-index">2</span>
+          <span class="stage-label">Scorecard</span>
+        </button>
+        <button type="button" class="stage-step" data-step="debrief">
+          <span class="stage-index">3</span>
+          <span class="stage-label">Debrief</span>
+        </button>
+      </div>
+
+      <!-- =================================================================
+           VIEW 0: GOOGLE SIGN-IN ONLY (Apple iOS Minimal Style)
+           ================================================================= -->
+      <section id="view-auth" class="view-section active" aria-labelledby="auth-heading">
+        <div class="ios-auth-wrap">
+          <article class="ios-card ios-auth-card">
+            <div class="ios-auth-icon" aria-hidden="true">⛳</div>
+            <h2 id="auth-heading">Golf Intelligence</h2>
+            <p class="ios-lead">
+              Your private caddie, hole-by-hole scorecard, and AI round debrief — synced to your Google account.
+            </p>
+
+            <div class="google-auth-section">
+              <div id="google-signin-button" class="google-btn-slot hidden"></div>
+              <button type="button" id="btn-google-fallback" class="btn btn-google btn-pill btn-block" disabled>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="#4285F4"
+                    d="M23.49 12.27c0-.82-.07-1.64-.22-2.43H12v4.61h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.8Z" />
+                  <path fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.14-4.06 1.14-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24Z" />
+                  <path fill="#FBBC05" d="M5.28 14.28a7.2 7.2 0 0 1 0-4.56V6.61H1.28a12 12 0 0 0 0 10.78l4-3.11Z" />
+                  <path fill="#EA4335"
+                    d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.11c.95-2.84 3.6-4.95 6.72-4.95Z" />
+                </svg>
+                <span>Sign in with Google</span>
+              </button>
+              <p id="google-auth-hint" class="ios-footnote">
+                Loading Google Sign-In…
+              </p>
+            </div>
+            <p id="auth-error-msg" class="auth-error hidden"></p>
+          </article>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 1: ROUND SETUP (Swipe Course Carousel + Quick Pills + Aligned Form)
+           ================================================================= -->
+      <section id="view-setup" class="view-section" aria-labelledby="setup-heading">
+        <div class="ios-section-header">
+          <div>
+            <p class="ios-eyebrow">New Round</p>
+            <h2 id="setup-heading">Choose your course</h2>
+          </div>
+          <span class="ios-counter" id="course-counter">1 / 7</span>
+        </div>
+
+        <!-- Horizontal Scroll-Snap Course Peek Carousel -->
+        <div class="carousel-wrap">
+          <button type="button" id="course-prev-btn" class="deck-arrow desktop-only"
+            aria-label="Previous course">‹</button>
+          <div id="course-deck-viewport" class="course-carousel" aria-label="Courses"></div>
+          <button type="button" id="course-next-btn" class="deck-arrow desktop-only" aria-label="Next course">›</button>
+        </div>
+
+        <!-- 1-Tap Quick Course Selector Pills (eliminates swipe confusion!) -->
+        <div id="course-quick-pills" class="course-quick-pills" aria-label="Quick select course"></div>
+
+        <!-- Aligned Setup Options Sheet -->
+        <form id="round-setup-form" class="ios-card setup-sheet">
+          <div class="option-block">
+            <div class="option-label-row">
+              <h3>Tee Box</h3>
+              <span id="selected-tee-summary" class="ios-sublabel"></span>
+            </div>
+            <div id="tee-cards-grid" class="tee-cards-grid"></div>
+          </div>
+
+          <div class="setup-lower-grid">
+            <div class="option-block option-block-stretch">
+              <h3>Round Format</h3>
+              <div class="format-cards-grid" id="format-cards-grid">
+                <button type="button" class="format-card is-selected" data-format="18">
+                  <strong>18 Holes</strong>
+                  <span>Full Round</span>
+                </button>
+                <button type="button" class="format-card" data-format="9">
+                  <strong>9 Holes</strong>
+                  <span>Front Nine</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="option-block option-block-stretch">
+              <h3>Date &amp; Notes</h3>
+              <div class="date-notes-stack">
+                <input type="date" id="played-at-input" class="ios-input" required />
+                <input type="text" id="notes-input" class="ios-input"
+                  placeholder="Optional notes (e.g. firm greens, breezy)" />
+              </div>
+            </div>
+          </div>
+
+          <div class="setup-cta-bar">
+            <div class="setup-cta-summary">
+              <span class="ios-sublabel">Selected setup</span>
+              <strong id="setup-summary-line">Select a course &amp; tee</strong>
+            </div>
+            <button type="submit" id="btn-create-round" class="btn btn-primary btn-pill btn-lg">
+              Start Round →
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- =================================================================
+           VIEW 2: HOLE SCORECARD (Hole Strip + Per-Hole Card + Bottom Debrief CTA)
+           ================================================================= -->
+      <section id="view-scorecard" class="view-section" aria-labelledby="scorecard-heading">
+        <div id="scorecard-empty" class="ios-card empty-card">
+          <h2 id="scorecard-heading">No Active Round</h2>
+          <p class="ios-lead">Start a round or open one from Rounds to record your holes.</p>
+          <div class="empty-actions">
+            <button type="button" id="btn-empty-new-round" class="btn btn-primary btn-pill">New Round</button>
+            <button type="button" id="btn-empty-saved-rounds" class="btn btn-secondary btn-pill">Saved Rounds</button>
+          </div>
+        </div>
+
+        <div id="scoring-workspace" class="scoring-workspace hidden">
+          <!-- Compact Round Header -->
+          <div class="scorecard-header-bar">
+            <button type="button" id="btn-back-setup" class="ios-back-btn">‹ Setup</button>
+            <div class="scorecard-header-text">
+              <h2 id="scorecard-round-title">Round Scorecard</h2>
+              <p id="scorecard-round-subtitle" class="ios-sublabel"></p>
+            </div>
+          </div>
+
+          <!-- Compact Live Stats Strip -->
+          <section class="totals-grid" aria-label="Live round totals">
+            <div class="stat-pill"><span class="stat-label">Strokes</span><strong id="stat-total-strokes">0</strong>
+            </div>
+            <div class="stat-pill"><span class="stat-label">Par</span><strong id="stat-total-par">0</strong></div>
+            <div class="stat-pill"><span class="stat-label">To Par</span><strong id="stat-score-to-par">E</strong></div>
+            <div class="stat-pill"><span class="stat-label">FIR %</span><strong id="stat-fairway-pct">0%</strong></div>
+            <div class="stat-pill"><span class="stat-label">3-Putt</span><strong id="stat-three-putt-rate">0%</strong>
+            </div>
+          </section>
+
+          <!-- Scrollable 1..18 Hole Number Bar -->
+          <div id="hole-pills-strip" class="hole-pills-strip" aria-label="Jump to hole"></div>
+
+          <!-- Swipeable Per-Hole Card -->
+          <div class="hole-deck-shell">
+            <button type="button" id="btn-prev-hole" class="deck-arrow desktop-only"
+              aria-label="Previous hole">‹</button>
+
+            <article id="hole-editor-card" class="ios-card hole-swipe-card swipe-surface">
+              <div class="hole-card-top">
+                <div>
+                  <span class="ios-eyebrow">↔ Swipe for prev / next hole</span>
+                  <div class="hole-title-row">
+                    <h3 id="editor-hole-heading">Hole 1</h3>
+                    <span id="editor-score-chip" class="badge badge-neutral">Par E</span>
+                    <span id="editor-three-putt-flag" class="badge badge-danger hidden">3-Putt</span>
+                    <span id="hole-save-status" class="save-status" aria-live="polite">Saved ✓</span>
+                  </div>
+                  <p id="editor-hole-meta" class="ios-sublabel">Par 4 • 380 yds</p>
+                </div>
+                <label class="yardage-chip">
+                  <span>YDS</span>
+                  <input type="number" id="hole-yardage-input" min="50" max="750" inputmode="numeric" />
+                </label>
+              </div>
+
+              <form id="hole-editor-form" class="hole-form">
+                <!-- Par Segmented Control -->
+                <div class="par-segmented" role="group" aria-label="Hole par">
+                  <button type="button" class="par-pill" data-par="3">Par 3</button>
+                  <button type="button" class="par-pill is-selected" data-par="4">Par 4</button>
+                  <button type="button" class="par-pill" data-par="5">Par 5</button>
+                </div>
+
+                <!-- Tactile Steppers -->
+                <div class="steppers-grid">
+                  <div class="stepper-card">
+                    <span class="stepper-label">Strokes</span>
+                    <div class="stepper-controls">
+                      <button type="button" class="stepper-btn" data-field="strokes" data-delta="-1"
+                        aria-label="Decrease strokes">−</button>
+                      <strong id="val-strokes" class="stepper-val">4</strong>
+                      <button type="button" class="stepper-btn" data-field="strokes" data-delta="1"
+                        aria-label="Increase strokes">+</button>
+                    </div>
+                  </div>
+                  <div class="stepper-card">
+                    <span class="stepper-label">Putts</span>
+                    <div class="stepper-controls">
+                      <button type="button" class="stepper-btn" data-field="putts" data-delta="-1"
+                        aria-label="Decrease putts">−</button>
+                      <strong id="val-putts" class="stepper-val">2</strong>
+                      <button type="button" class="stepper-btn" data-field="putts" data-delta="1"
+                        aria-label="Increase putts">+</button>
+                    </div>
+                  </div>
+                  <div class="stepper-card">
+                    <span class="stepper-label">Penalties</span>
+                    <div class="stepper-controls">
+                      <button type="button" class="stepper-btn" data-field="penalty_strokes" data-delta="-1"
+                        aria-label="Decrease penalties">−</button>
+                      <strong id="val-penalties" class="stepper-val">0</strong>
+                      <button type="button" class="stepper-btn" data-field="penalty_strokes" data-delta="1"
+                        aria-label="Increase penalties">+</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tap Toggles -->
+                <div class="tap-toggles-grid">
+                  <button type="button" id="toggle-gir" class="tap-toggle-card is-on" aria-pressed="true">
+                    <span>🎯</span><span>GIR</span>
+                  </button>
+                  <button type="button" id="toggle-fairway" class="tap-toggle-card is-on" aria-pressed="true">
+                    <span>🌿</span><span id="fairway-toggle-label">Fairway</span>
+                  </button>
+                  <button type="button" id="toggle-water" class="tap-toggle-card" aria-pressed="false">
+                    <span>💧</span><span>Water</span>
+                  </button>
+                  <button type="button" id="toggle-ob" class="tap-toggle-card" aria-pressed="false">
+                    <span>🚧</span><span>OB</span>
+                  </button>
+                </div>
+
+                <button type="submit" id="btn-save-hole" class="btn btn-primary btn-pill btn-lg btn-block">
+                  Save Hole &amp; Next →
+                </button>
+              </form>
+            </article>
+
+            <button type="button" id="btn-next-hole" class="deck-arrow desktop-only" aria-label="Next hole">›</button>
+          </div>
+
+          <!-- Bottom Actions: Analyze button appears ONLY on final hole (18 or 9) -->
+          <div class="scorecard-bottom-actions">
+            <button type="button" id="btn-run-analysis" class="btn btn-debrief-flashy btn-block hidden">
+              <span class="btn-debrief-icon" aria-hidden="true">✨</span>
+              <span class="btn-debrief-text">Analyze My Round</span>
+              <span class="btn-debrief-spark" aria-hidden="true">→</span>
+            </button>
+
+            <button type="button" id="btn-toggle-summary" class="btn btn-secondary btn-pill btn-block"
+              aria-expanded="false" aria-controls="full-scorecard-drawer">
+              Show Full Scorecard Summary ▾
+            </button>
+          </div>
+
+          <!-- Hidden by default — revealed only when user taps toggle -->
+          <article id="full-scorecard-drawer" class="ios-card scorecard-drawer hidden">
+            <div class="table-wrap">
+              <table class="scorecard-table">
+                <thead>
+                  <tr>
+                    <th>H</th>
+                    <th>Par</th>
+                    <th>Yds</th>
+                    <th>Str</th>
+                    <th>Putts</th>
+                    <th>GIR</th>
+                    <th>FIR</th>
+                    <th>Pen</th>
+                    <th>Haz</th>
+                  </tr>
+                </thead>
+                <tbody id="scorecard-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 3: SAVED ROUNDS (Strict per-user list)
+           ================================================================= -->
+      <section id="view-rounds" class="view-section" aria-labelledby="rounds-heading">
+        <div class="ios-section-header">
+          <div>
+            <p class="ios-eyebrow">History</p>
+            <h2 id="rounds-heading">My Rounds</h2>
+          </div>
+          <button type="button" id="btn-rounds-new" class="btn btn-primary btn-pill btn-sm">+ New</button>
+        </div>
+        <div id="saved-rounds-list" class="rounds-list"></div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 4: AI CADDIE DEBRIEF (Swipeable 4-Card Coaching Deck)
+           ================================================================= -->
+      <section id="view-debrief" class="view-section" aria-labelledby="debrief-heading">
+        <div id="debrief-empty" class="ios-card empty-card">
+          <h2 id="debrief-heading">No Debrief Yet</h2>
+          <p class="ios-lead">Complete your final hole on the Scorecard and tap <strong>✨ Analyze My Round</strong>.</p>
+          <button type="button" id="btn-go-setup" class="btn btn-primary btn-pill">Start a Round</button>
+        </div>
+
+        <div id="debrief-content" class="hidden">
+          <div class="debrief-page-header">
+            <div class="debrief-page-titles">
+              <p id="debrief-round-subtitle" class="ios-eyebrow"></p>
+              <h2 id="debrief-round-title">Round Debrief</h2>
+            </div>
+            <div class="debrief-header-actions">
+              <span id="overall-risk-badge" class="badge badge-normal">Normal Risk</span>
+              <button type="button" id="btn-reanalyze" class="btn btn-debrief-flashy btn-debrief-sm">
+                <span class="btn-debrief-icon" aria-hidden="true">⚡</span>
+                <span class="btn-debrief-text">Re-run</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="debrief-deck-tabs" id="debrief-deck-tabs" role="tablist">
+            <button type="button" class="deck-tab active" data-slide="0">Risk</button>
+            <button type="button" class="deck-tab" data-slide="1">Diagnostic</button>
+            <button type="button" class="deck-tab" data-slide="2">Plan</button>
+            <button type="button" class="deck-tab" data-slide="3">Coach</button>
+          </div>
+
+          <div class="deck-shell">
+            <button type="button" id="debrief-prev-btn" class="deck-arrow desktop-only"
+              aria-label="Previous card">‹</button>
+            <div id="debrief-deck-viewport" class="deck-viewport swipe-surface">
+              <div id="debrief-deck-track" class="deck-track">
+                <article class="ios-card debrief-slide">
+                  <div class="slide-eyebrow">1 of 4 • Risk Breakdown</div>
+                  <div class="risk-pillars-grid">
+                    <div class="pillar-card">
+                      <div class="pillar-top">
+                        <h3>Driving</h3><span id="driving-risk-badge" class="badge badge-neutral">—</span>
+                      </div>
+                      <p id="driving-risk-text" class="pillar-desc"></p>
+                      <dl id="driving-metrics" class="metric-pairs"></dl>
+                    </div>
+                    <div class="pillar-card">
+                      <div class="pillar-top">
+                        <h3>Putting</h3><span id="putting-risk-badge" class="badge badge-neutral">—</span>
+                      </div>
+                      <p id="putting-risk-text" class="pillar-desc"></p>
+                      <dl id="putting-metrics" class="metric-pairs"></dl>
+                    </div>
+                    <div class="pillar-card">
+                      <div class="pillar-top">
+                        <h3>Scoring</h3><span id="scoring-risk-badge" class="badge badge-neutral">—</span>
+                      </div>
+                      <p id="scoring-risk-text" class="pillar-desc"></p>
+                      <dl id="scoring-metrics" class="metric-pairs"></dl>
+                    </div>
+                  </div>
+                </article>
+
+                <article class="ios-card debrief-slide" id="debrief-diagnostic-panel"></article>
+                <article class="ios-card debrief-slide" id="debrief-plan-panel"></article>
+
+                <article class="ios-card debrief-slide chat-card">
+                  <div class="slide-eyebrow">4 of 4 • PGA Coach</div>
+                  <p id="chat-round-scope" class="ios-sublabel" style="margin-bottom:0.65rem;"></p>
+                  <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+                  <div class="quick-prompts">
+                    <button type="button" class="prompt-chip"
+                      data-prompt="Which trouble holes cost me the most strokes?">Trouble holes?</button>
+                    <button type="button" class="prompt-chip" data-prompt="How can I lower my 3-putt rate?">Fix
+                      3-putts</button>
+                    <button type="button" class="prompt-chip"
+                      data-prompt="Give me a 20-minute practice drill plan before my next round.">Drills</button>
+                  </div>
+                  <form id="chat-form" class="chat-form">
+                    <input type="text" id="chat-input" class="ios-input" placeholder="Ask your PGA Coach…" required />
+                    <button type="submit" id="btn-chat-send" class="btn btn-primary btn-pill">Send</button>
+                  </form>
+                </article>
+              </div>
+            </div>
+            <button type="button" id="debrief-next-btn" class="deck-arrow desktop-only"
+              aria-label="Next card">›</button>
+          </div>
+
+          <div id="debrief-deck-dots" class="deck-dots">
+            <button type="button" class="deck-dot is-active" data-slide="0" aria-label="Risk"></button>
+            <button type="button" class="deck-dot" data-slide="1" aria-label="Diagnostic"></button>
+            <button type="button" class="deck-dot" data-slide="2" aria-label="Plan"></button>
+            <button type="button" class="deck-dot" data-slide="3" aria-label="Coach"></button>
+          </div>
+
+          <div class="debrief-footer-link">
+            <button type="button" id="btn-debrief-scorecard" class="ios-back-btn">‹ Back to Scorecard</button>
+          </div>
+        </div>
+      </section>
+      <!-- =================================================================
+           VIEW 5: PLAYER PROFILE (Opened by clicking avatar circle)
+           ================================================================= -->
+      <section id="view-profile" class="view-section" aria-labelledby="profile-heading">
+        <div class="ios-section-header">
+          <div>
+            <p class="ios-eyebrow">Profile</p>
+            <h2 id="profile-heading">My Locker</h2>
+          </div>
+          <button type="button" id="btn-logout" class="signout-btn">Sign Out</button>
+        </div>
+
+        <article class="ios-card profile-hero-card">
+          <div id="profile-avatar" class="profile-avatar" aria-hidden="true">G</div>
+          <div class="profile-hero-info">
+            <h3 id="profile-full-name-display">Golfer</h3>
+            <p id="profile-email-display" class="ios-sublabel"></p>
+            <p id="profile-meta-display" class="ios-footnote"></p>
+          </div>
+        </article>
+
+        <section class="profile-stats-grid" aria-label="Career stats">
+          <div class="stat-pill"><span class="stat-label">Rounds</span><strong id="prof-stat-rounds">0</strong></div>
+          <div class="stat-pill"><span class="stat-label">Best 18</span><strong id="prof-stat-best">—</strong></div>
+          <div class="stat-pill"><span class="stat-label">Avg 18</span><strong id="prof-stat-avg">—</strong></div>
+          <div class="stat-pill"><span class="stat-label">Birdies</span><strong id="prof-stat-birdies">0</strong></div>
+        </section>
+
+        <!-- Read-Only Profile Details Card (default view) -->
+        <article id="profile-details-card" class="ios-card profile-details-card">
+          <div class="profile-details-header">
+            <h3>Player Details</h3>
+            <button type="button" id="btn-edit-profile" class="btn btn-primary btn-sm btn-pill">
+              Edit Profile
+            </button>
+          </div>
+          <dl class="ios-grouped-list" id="profile-details-list">
+            <div class="grouped-row">
+              <dt>Username</dt>
+              <dd id="prof-view-username">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>Handicap</dt>
+              <dd id="prof-view-handicap">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>Home Course</dt>
+              <dd id="prof-view-home-course">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>Dominant Hand</dt>
+              <dd id="prof-view-hand">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>Phone / Contact</dt>
+              <dd id="prof-view-phone">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>City</dt>
+              <dd id="prof-view-city">—</dd>
+            </div>
+            <div class="grouped-row">
+              <dt>Playing Bio</dt>
+              <dd id="prof-view-bio">—</dd>
+            </div>
+          </dl>
+        </article>
+
+        <!-- Editable Profile Form (revealed when tapping Edit Profile) -->
+        <form id="profile-form" class="ios-card profile-form hidden">
+          <div class="profile-details-header">
+            <h3>Edit Profile</h3>
+            <button type="button" id="btn-cancel-edit-profile" class="btn btn-secondary btn-sm btn-pill">
+              Cancel
+            </button>
+          </div>
+          <div class="profile-grid">
+            <div class="field-group">
+              <label for="prof-fullname">Full Name</label>
+              <input type="text" id="prof-fullname" class="ios-input" required minlength="2" maxlength="80" />
+            </div>
+            <div class="field-group">
+              <label for="prof-username">Username</label>
+              <div class="username-check-row">
+                <span class="username-prefix" aria-hidden="true">@</span>
+                <input type="text" id="prof-username" class="ios-input username-input" required minlength="3"
+                  maxlength="32" autocomplete="username" placeholder="your_handle" />
+                <button type="button" id="btn-check-username" class="btn btn-secondary btn-sm btn-pill">
+                  Check
+                </button>
+              </div>
+              <span id="prof-username-status" class="username-status" aria-live="polite"></span>
+            </div>
+            <div class="field-group">
+              <label for="prof-handicap">Handicap Index</label>
+              <input type="number" id="prof-handicap" class="ios-input" step="0.1" min="-10" max="54" />
+            </div>
+            <div class="field-group">
+              <label for="prof-phone">Phone / Contact</label>
+              <input type="tel" id="prof-phone" class="ios-input" placeholder="+91 98765 43210" maxlength="30" />
+            </div>
+            <div class="field-group">
+              <label for="prof-city">City</label>
+              <input type="text" id="prof-city" class="ios-input" placeholder="e.g. Chandigarh" maxlength="60" />
+            </div>
+            <div class="field-group">
+              <label>Dominant Hand</label>
+              <div class="hand-segmented" id="prof-hand-group" role="group" aria-label="Dominant hand">
+                <button type="button" class="par-pill is-selected" data-hand="right">Right</button>
+                <button type="button" class="par-pill" data-hand="left">Left</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="option-block">
+            <label>Home Course</label>
+            <div id="prof-home-course-pills" class="course-quick-pills"></div>
+          </div>
+
+          <div class="field-group">
+            <label for="prof-bio">Playing Bio / Note</label>
+            <input type="text" id="prof-bio" class="ios-input" placeholder="e.g. Working on lag putting & breaking 80"
+              maxlength="240" />
+          </div>
+
+          <button type="submit" id="btn-save-profile" class="btn btn-primary btn-pill btn-lg btn-block">
+            Save Profile
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <!-- iPhone-Style Read-Only Round Viewer Modal (Scorecard + Analysis) -->
+    <div id="round-viewer-modal" class="ios-modal hidden" role="dialog" aria-modal="true"
+      aria-labelledby="viewer-title">
+      <div class="ios-modal-backdrop" id="viewer-backdrop"></div>
+      <div class="ios-modal-sheet">
+        <div class="modal-grabber" aria-hidden="true"></div>
+        <div class="modal-header">
+          <div>
+            <p id="viewer-subtitle" class="ios-eyebrow"></p>
+            <h3 id="viewer-title">Round Details</h3>
+          </div>
+          <button type="button" id="btn-viewer-close" class="modal-close-btn" aria-label="Close viewer">✕</button>
+        </div>
+
+        <div class="viewer-stats" id="viewer-stats"></div>
+
+        <div class="viewer-tabs" role="tablist">
+          <button type="button" id="viewer-tab-scorecard" class="viewer-tab active" role="tab" aria-selected="true">
+            Scorecard
+          </button>
+          <button type="button" id="viewer-tab-analysis" class="viewer-tab" role="tab" aria-selected="false">
+            Analysis
+          </button>
+        </div>
+
+        <div id="viewer-panel-scorecard" class="viewer-panel">
+          <div class="table-wrap">
+            <table class="scorecard-table">
+              <thead>
+                <tr>
+                  <th>H</th>
+                  <th>Par</th>
+                  <th>Yds</th>
+                  <th>Str</th>
+                  <th>Putts</th>
+                  <th>GIR</th>
+                  <th>FIR</th>
+                  <th>Pen</th>
+                  <th>Haz</th>
+                </tr>
+              </thead>
+              <tbody id="viewer-scorecard-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="viewer-panel-analysis" class="viewer-panel hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-viewer-edit" class="btn btn-secondary btn-pill">Edit Scorecard</button>
+          <button type="button" id="btn-viewer-debrief" class="btn btn-primary btn-pill">Open Debrief</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- iPhone-Style Floating Bottom Tab Bar (Mobile only, 3 tabs) -->
+    <nav id="mobile-tabbar" class="mobile-tabbar hidden" aria-label="Mobile navigation">
+      <button type="button" class="tab-item active" data-view="setup">
+        <span class="tab-icon" aria-hidden="true">＋</span>
+        <span>New Round</span>
+      </button>
+      <button type="button" class="tab-item" data-view="scorecard">
+        <span class="tab-icon" aria-hidden="true">⛳</span>
+        <span>Scorecard</span>
+      </button>
+      <button type="button" class="tab-item" data-view="rounds">
+        <span class="tab-icon" aria-hidden="true">▤</span>
+        <span>Rounds</span>
+      </button>
+    </nav>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+
+</html>

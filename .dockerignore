@@ -1,0 +1,10 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.git/
+.vscode/
+node.zip
+storage/checkpoints.sqlite*
+frontend/README.md

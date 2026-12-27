@@ -1,0 +1,22 @@
+# ── AI / LangGraph Core ─────────────────────────────────────
+langgraph
+langgraph-checkpoint-sqlite
+langchain
+langchain-core
+langchain-huggingface
+huggingface_hub
+langchain-openai
+langsmith
+
+# ── Environment & Config ─────────────────────────────────────
+python-dotenv
+
+# ── REST API ─────────────────────────────────────────────────
+fastapi
+uvicorn[standard]
+python-multipart
+
+# ── Data Validation & Cloud DB (Supabase / PostgreSQL) ───────
+pydantic[email]
+psycopg[binary]
+psycopg_pool

@@ -1,0 +1,22 @@
+{
+  "name": "Golf Intelligence",
+  "short_name": "Golf Intel",
+  "description": "Mobile-first golf scorecard tracking, AI caddie debriefs, and PGA coach chat.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f5f7",
+  "theme_color": "#146c43",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23146c43'/><text x='50%' y='56%' dominant-baseline='middle' text-anchor='middle' font-size='56'>⛳</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23146c43'/><text x='50%' y='56%' dominant-baseline='middle' text-anchor='middle' font-size='56'>⛳</text></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}
