@@ -664,6 +664,11 @@
     </nav>
   </div>
 
+  <script>
+    if (location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+      window.__GOLF_API_URL__ = "https://golf-engine-a2wv.onrender.com/api/v1";
+    }
+  </script>
   <script type="module" src="js/app.js"></script>
 </body>
 
