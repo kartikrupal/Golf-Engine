@@ -121,6 +121,7 @@ const el = {
   authErrorMsg: document.getElementById("auth-error-msg"),
 
   // Setup
+  resumeRoundBanner: document.getElementById("resume-round-banner"),
   courseCounter: document.getElementById("course-counter"),
   coursePrevBtn: document.getElementById("course-prev-btn"),
   courseNextBtn: document.getElementById("course-next-btn"),
@@ -606,8 +607,66 @@ function setupGoogleButton(clientId) {
   }
 }
 
+function clearSessionBootFlag() {
+  document.documentElement.classList.remove("has-session");
+}
+
+function renderResumeRoundBanner(rounds = null) {
+  if (!el.resumeRoundBanner) return;
+
+  // Prefer the currently loaded active incomplete round (includes unsaved local state)
+  let target = null;
+  if (state.activeRound && state.activeRound.analysis_status !== "analyzed") {
+    const total = state.holes.length || 18;
+    const saved = state.savedHoles ? state.savedHoles.size : 0;
+    const unsaved = state.dirtyHoles ? state.dirtyHoles.size : 0;
+    target = {
+      id: state.activeRound.id,
+      courseName: state.activeRound.courses?.name || "Active Round",
+      subtitle: `#${state.activeRound.id} • ${saved}/${total} saved${unsaved ? ` • ${unsaved} pending sync` : ""}`,
+      isLocalActive: true,
+    };
+  } else if (Array.isArray(rounds)) {
+    const open = rounds.find((r) => r.analysis_status !== "analyzed");
+    if (open) {
+      target = {
+        id: open.id,
+        courseName: open.courses?.name || `Course #${open.course_id || 1}`,
+        subtitle: `#${open.id} • ${open.played_at || ""} • ${open.tee_key || "White"}`,
+        isLocalActive: false,
+      };
+    }
+  }
+
+  if (!target) {
+    el.resumeRoundBanner.classList.add("hidden");
+    el.resumeRoundBanner.innerHTML = "";
+    return;
+  }
+
+  el.resumeRoundBanner.classList.remove("hidden");
+  el.resumeRoundBanner.innerHTML = `
+    <div class="resume-banner-text">
+      <span class="badge badge-medium">IN PROGRESS</span>
+      <strong>${target.courseName.replace(/</g, "&lt;")}</strong>
+      <span class="ios-sublabel">${target.subtitle}</span>
+    </div>
+    <button type="button" id="btn-resume-banner-continue" class="btn btn-primary btn-pill btn-sm">
+      Continue →
+    </button>
+  `;
+  const btn = document.getElementById("btn-resume-banner-continue");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      if (target.isLocalActive) switchView("scorecard");
+      else loadExistingRound(target.id, "scorecard");
+    });
+  }
+}
+
 async function restoreSession() {
   if (!getAuthToken()) {
+    clearSessionBootFlag();
     renderSignedOutUI();
     return;
   }
@@ -616,6 +675,7 @@ async function restoreSession() {
     onAuthenticated(res.user, null, res.stats);
   } catch {
     clearAuthToken();
+    clearSessionBootFlag();
     renderSignedOutUI();
   }
 }
@@ -810,6 +870,7 @@ async function tryResumeDraftRound() {
 }
 
 async function onAuthenticated(user, welcomeToast, stats = null) {
+  document.documentElement.classList.add("has-session");
   state.user = user;
   state.profileStats = stats || state.profileStats || { total_rounds: 0, best_18: null, avg_18: null, total_birdies: 0 };
   el.desktopNav.classList.remove("hidden");
@@ -823,7 +884,8 @@ async function onAuthenticated(user, welcomeToast, stats = null) {
   if (!resumed) {
     switchView("setup");
   }
-  loadSavedRounds();
+  await loadSavedRounds();
+  renderResumeRoundBanner(state.lastRoundsList || null);
 }
 
 function renderAvatarInto(container, user) {
@@ -994,9 +1056,13 @@ async function handleSaveProfile() {
 }
 
 function renderSignedOutUI() {
+  clearSessionBootFlag();
   state.user = null;
   state.activeRound = null;
   state.holes = [];
+  state.savedHoles = new Set();
+  state.dirtyHoles = new Set();
+  renderResumeRoundBanner(null);
   state.activeAnalysis = null;
   el.desktopNav.classList.add("hidden");
   el.mobileTabbar.classList.add("hidden");
@@ -1394,11 +1460,16 @@ async function loadSavedRounds() {
   if (!state.user) return;
   try {
     const rounds = await getRounds();
+    state.lastRoundsList = rounds;
+    renderResumeRoundBanner(rounds);
     renderSavedRoundsList(el.savedRoundsList, rounds, {
       onViewRound: (roundId) => openRoundViewer(roundId),
       onOpenWizard: (roundId) => loadExistingRound(roundId, "scorecard"),
       onOpenDebrief: (roundId) => loadExistingRound(roundId, "debrief"),
-      onDeleteRound: async (roundId) => {
+      onDeleteRound: async (roundId, courseName = "") => {
+        const label = courseName ? `Round #${roundId} (${courseName})` : `Round #${roundId}`;
+        if (!window.confirm(`Delete ${label}?`)) return;
+        if (!window.confirm(`Confirm again: permanently delete ${label} and all of its hole scores and AI analysis? This cannot be undone.`)) return;
         try {
           await deleteRound(roundId);
           clearLocalDraft(roundId);

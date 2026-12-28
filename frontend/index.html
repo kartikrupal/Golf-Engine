@@ -13,6 +13,13 @@
   <meta name="description"
     content="Golf Intelligence — iPhone-first scorecard decks, AI Caddie debriefs, and PGA Coach chat." />
   <link rel="stylesheet" href="css/styles.css" />
+  <script>
+    try {
+      if (localStorage.getItem("golf_engine_auth_token_v1")) {
+        document.documentElement.classList.add("has-session");
+      }
+    } catch {}
+  </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
@@ -113,6 +120,9 @@
            VIEW 1: ROUND SETUP (Swipe Course Carousel + Quick Pills + Aligned Form)
            ================================================================= -->
       <section id="view-setup" class="view-section" aria-labelledby="setup-heading">
+        <!-- Visible "Continue Running Round" Glass Card (shown when an incomplete round exists) -->
+        <div id="resume-round-banner" class="resume-round-banner hidden" role="region" aria-label="Round in progress"></div>
+
         <div class="ios-section-header">
           <div>
             <p class="ios-eyebrow">New Round</p>

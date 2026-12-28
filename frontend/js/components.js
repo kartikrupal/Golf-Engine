@@ -162,22 +162,32 @@ export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWi
     return;
   }
 
-  rounds.forEach((round) => {
+  // Sort running / unanalyzed rounds to the very top so they're always front & center
+  const sorted = [...rounds].sort((a, b) => {
+    const aOpen = a.analysis_status !== "analyzed" ? 0 : 1;
+    const bOpen = b.analysis_status !== "analyzed" ? 0 : 1;
+    if (aOpen !== bOpen) return aOpen - bOpen;
+    return Number(b.id) - Number(a.id);
+  });
+
+  sorted.forEach((round) => {
     const card = document.createElement("div");
-    card.className = "round-row-card";
+    const analysisStatus = round.analysis_status || "pending";
+    const isInProgress = analysisStatus !== "analyzed";
+    card.className = isInProgress ? "round-row-card is-in-progress" : "round-row-card";
 
     const courseName = round.courses?.name || `Course #${round.course_id || 1}`;
     const scoreSummary =
       round.total_strokes != null
         ? `${round.total_strokes} (${round.score_diff || "E"})`
         : "No holes yet";
-    const analysisStatus = round.analysis_status || "pending";
     const badgeCls =
       analysisStatus === "analyzed"
         ? "badge-normal"
         : analysisStatus === "failed"
         ? "badge-high"
-        : "badge-neutral";
+        : "badge-medium";
+    const badgeText = isInProgress ? "IN PROGRESS" : "ANALYZED";
 
     const topRow = document.createElement("div");
     topRow.className = "round-row-top";
@@ -192,7 +202,7 @@ export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWi
 
     const statusBadge = document.createElement("span");
     statusBadge.className = `badge ${badgeCls}`;
-    statusBadge.textContent = analysisStatus.toUpperCase();
+    statusBadge.textContent = badgeText;
     topRow.append(infoDiv, statusBadge);
 
     const actionsDiv = document.createElement("div");
@@ -226,7 +236,7 @@ export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWi
       btnDelete.type = "button";
       btnDelete.className = "btn btn-danger-ghost btn-sm btn-pill";
       btnDelete.textContent = "Delete";
-      btnDelete.addEventListener("click", () => onDeleteRound(round.id));
+      btnDelete.addEventListener("click", () => onDeleteRound(round.id, courseName));
       actionsDiv.appendChild(btnDelete);
     }
 

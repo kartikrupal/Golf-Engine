@@ -1027,27 +1027,85 @@ p {
   display: none;
 }
 
+/* Hide login screen immediately on reload when a session token is present (no flash) */
+html.has-session #view-auth {
+  display: none !important;
+}
+
+/* Front-and-center Continue Running Round frosted glass banner */
+.resume-round-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(230, 244, 234, 0.58));
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  box-shadow:
+    0 10px 28px rgba(20, 108, 67, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.resume-banner-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.resume-banner-text strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.round-row-card.is-in-progress {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(230, 244, 234, 0.50));
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 8px 24px rgba(20, 108, 67, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
 .hole-pill {
   appearance: none;
-  flex: 0 0 44px;
-  height: 48px;
-  border-radius: 12px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+  flex: 0 0 46px;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(242, 242, 247, 0.62));
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
   color: var(--text);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   line-height: 1.05;
   cursor: pointer;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hole-pill:active {
+  transform: scale(0.95);
 }
 
 .hole-pill-num {
-  font-size: 0.66rem;
-  color: var(--text-secondary);
+  font-size: 0.64rem;
+  color: rgba(60, 60, 67, 0.62);
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .hole-pill-score {
@@ -1059,74 +1117,111 @@ p {
   font-size: 0.88rem;
   font-weight: 800;
   line-height: 1;
-  margin-top: 1px;
 }
 
-/* Saved holes turn clean golf green so golfers immediately see where they left off */
+/* Saved holes: soft frosted emerald glass (no harsh outline) */
 .hole-pill.is-saved {
-  background: #e6f4ea;
-  border-color: #1e8e3e;
-  color: #0d5027;
+  background: linear-gradient(160deg, rgba(52, 199, 89, 0.24), rgba(20, 108, 67, 0.14));
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #0b4a24;
+  box-shadow:
+    0 4px 12px rgba(20, 108, 67, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .hole-pill.is-saved .hole-pill-num {
-  color: #1e6f3e;
+  color: rgba(11, 74, 36, 0.68);
 }
 
+/* Saved 3-putt: soft frosted rose glass */
 .hole-pill.is-saved.is-three-putt {
-  background: var(--danger-soft);
-  border-color: #ef4444;
-  color: #991b1b;
+  background: linear-gradient(160deg, rgba(255, 69, 58, 0.22), rgba(185, 28, 28, 0.11));
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #7f1d1d;
+  box-shadow:
+    0 4px 12px rgba(185, 28, 28, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-/* Traditional USGA / R&A Scorecard Notation */
+.hole-pill.is-saved.is-three-putt .hole-pill-num {
+  color: rgba(127, 29, 29, 0.65);
+}
+
+/* Traditional USGA / R&A Scorecard Notation — crisp black on frosted glass */
 .score-mark.is-birdie {
-  border: 1.5px solid #146c43;
   border-radius: 999px;
+  background: rgba(255, 255, 255, 0.30);
+  box-shadow: inset 0 0 0 1.4px rgba(17, 17, 19, 0.88);
 }
 
 .score-mark.is-eagle {
-  border: 1.5px solid #146c43;
   border-radius: 999px;
-  box-shadow: 0 0 0 1.5px #e6f4ea, 0 0 0 3px #146c43;
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow:
+    inset 0 0 0 1.4px rgba(17, 17, 19, 0.92),
+    0 0 0 1.8px rgba(255, 255, 255, 0.55),
+    0 0 0 3px rgba(17, 17, 19, 0.82);
 }
 
 .score-mark.is-bogey {
-  border: 1.5px solid #b45309;
-  border-radius: 3px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 0 0 1.4px rgba(17, 17, 19, 0.86);
 }
 
 .score-mark.is-double-bogey {
-  border: 1.5px solid #b91c1c;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1.5px #e6f4ea, 0 0 0 3px #b91c1c;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 0 0 1.4px rgba(17, 17, 19, 0.92),
+    0 0 0 1.8px rgba(255, 255, 255, 0.55),
+    0 0 0 3px rgba(17, 17, 19, 0.82);
 }
 
 .hole-pill.is-active {
-  background: var(--text);
-  border-color: var(--text);
+  background: linear-gradient(160deg, rgba(36, 36, 38, 0.94), rgba(18, 18, 20, 0.90));
+  border-color: rgba(255, 255, 255, 0.22);
   color: #fff;
   transform: scale(1.06);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .hole-pill.is-active.is-saved {
-  box-shadow: 0 0 0 2px #1e8e3e;
+  box-shadow:
+    0 6px 18px rgba(20, 108, 67, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
 .hole-pill.is-active .hole-pill-num {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.65);
 }
 
-.hole-pill.is-active .score-mark.is-birdie,
-.hole-pill.is-active .score-mark.is-eagle,
-.hole-pill.is-active .score-mark.is-bogey,
-.hole-pill.is-active .score-mark.is-double-bogey {
-  border-color: rgba(255, 255, 255, 0.92);
+.hole-pill.is-active .score-mark.is-birdie {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1.25px rgba(255, 255, 255, 0.72);
 }
 
-.hole-pill.is-active .score-mark.is-eagle,
+.hole-pill.is-active .score-mark.is-eagle {
+  background: rgba(255, 255, 255, 0.20);
+  box-shadow:
+    inset 0 0 0 1.25px rgba(255, 255, 255, 0.85),
+    0 0 0 2px rgba(28, 28, 30, 0.65),
+    0 0 0 3px rgba(255, 255, 255, 0.55);
+}
+
+.hole-pill.is-active .score-mark.is-bogey {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1.25px rgba(255, 255, 255, 0.65);
+}
+
 .hole-pill.is-active .score-mark.is-double-bogey {
-  box-shadow: 0 0 0 1.5px var(--text), 0 0 0 3px rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 0 0 1.25px rgba(255, 255, 255, 0.78),
+    0 0 0 2px rgba(28, 28, 30, 0.65),
+    0 0 0 3px rgba(255, 255, 255, 0.50);
 }
 
 .hole-deck-shell {
@@ -1141,6 +1236,15 @@ p {
   cursor: grab;
   user-select: none;
   touch-action: pan-y;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.78), rgba(245, 247, 246, 0.56));
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.07),
+    0 2px 10px rgba(0, 0, 0, 0.03),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .hole-card-top {
