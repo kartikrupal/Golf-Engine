@@ -46,10 +46,10 @@
     <!-- Frosted Glass Top Navigation Bar -->
     <header class="topbar">
       <div class="container topbar-inner">
-        <div class="brand">
+        <button type="button" id="btn-brand-home" class="brand" aria-label="Go to homepage">
           <span class="brand-mark" aria-hidden="true">⛳</span>
           <span class="brand-title">Golf Intelligence</span>
-        </div>
+        </button>
 
         <nav id="desktop-nav" class="primary-nav hidden" aria-label="Main navigation">
           <button type="button" class="nav-btn active" data-view="setup">New Round</button>
@@ -160,9 +160,13 @@
                   <strong>18 Holes</strong>
                   <span>Full Round</span>
                 </button>
-                <button type="button" class="format-card" data-format="9">
-                  <strong>9 Holes</strong>
-                  <span>Front Nine</span>
+                <button type="button" class="format-card" data-format="front_9">
+                  <strong>Front 9</strong>
+                  <span>Holes 1–9</span>
+                </button>
+                <button type="button" class="format-card" data-format="back_9">
+                  <strong>Back 9</strong>
+                  <span>Holes 10–18</span>
                 </button>
               </div>
             </div>
@@ -234,29 +238,32 @@
             <article id="hole-editor-card" class="ios-card hole-swipe-card swipe-surface">
               <div class="hole-card-top">
                 <div>
-                  <span class="ios-eyebrow">↔ Swipe for prev / next hole</span>
+                  <span id="editor-swipe-hint" class="ios-eyebrow">↔ Swipe for prev / next hole</span>
                   <div class="hole-title-row">
                     <h3 id="editor-hole-heading">Hole 1</h3>
                     <span id="editor-score-chip" class="badge badge-neutral">Par E</span>
                     <span id="editor-three-putt-flag" class="badge badge-danger hidden">3-Putt</span>
                     <span id="hole-save-status" class="save-status" aria-live="polite">Saved ✓</span>
                   </div>
-                  <p id="editor-hole-meta" class="ios-sublabel">Par 4 • 380 yds</p>
+                  <p id="editor-hole-meta" class="ios-sublabel">Par 4 • 380 yds • SI 1</p>
                 </div>
-                <label class="yardage-chip">
-                  <span>YDS</span>
-                  <input type="number" id="hole-yardage-input" min="50" max="750" inputmode="numeric" />
-                </label>
+                <div class="hole-fixed-specs" aria-label="Fixed hole specifications">
+                  <div class="yardage-chip yardage-chip-readonly">
+                    <span>PAR</span>
+                    <strong id="hole-par-display">4</strong>
+                  </div>
+                  <div class="yardage-chip yardage-chip-readonly">
+                    <span>YDS</span>
+                    <strong id="hole-yardage-display">380</strong>
+                  </div>
+                  <div class="yardage-chip yardage-chip-readonly">
+                    <span>SI</span>
+                    <strong id="hole-si-display">1</strong>
+                  </div>
+                </div>
               </div>
 
               <form id="hole-editor-form" class="hole-form">
-                <!-- Par Segmented Control -->
-                <div class="par-segmented" role="group" aria-label="Hole par">
-                  <button type="button" class="par-pill" data-par="3">Par 3</button>
-                  <button type="button" class="par-pill is-selected" data-par="4">Par 4</button>
-                  <button type="button" class="par-pill" data-par="5">Par 5</button>
-                </div>
-
                 <!-- Tactile Steppers -->
                 <div class="steppers-grid">
                   <div class="stepper-card">
@@ -617,6 +624,7 @@
         </div>
 
         <div class="viewer-stats" id="viewer-stats"></div>
+        <p id="viewer-notes" class="round-notes-pill hidden"></p>
 
         <div class="viewer-tabs" role="tablist">
           <button type="button" id="viewer-tab-scorecard" class="viewer-tab active" role="tab" aria-selected="true">

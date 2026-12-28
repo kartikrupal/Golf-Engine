@@ -1,66 +1,69 @@
-# Deployment Guide (Website + Mobile App + Supabase)
+# Production Deployment Guide
 
-This project is structured to deploy cleanly to any cloud host, connect to **Supabase PostgreSQL**, and run as a **PWA / mobile app** on iOS and Android.
-
----
-
-## 1. Environment Variables (Backend)
-
-Configure these on your host (Railway, Render, Fly.io, Google Cloud Run, etc.) using `.env.example`:
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `AUTH_SECRET_KEY` | Yes | Random 32-byte hex secret signing Bearer session tokens |
-| `GOOGLE_CLIENT_ID` | Yes | Google OAuth 2.0 Web Client ID |
-| `CORS_ORIGINS` | Prod | Comma-separated allowed frontend URLs (e.g. `https://golf.example.com`) |
-| `DB_BACKEND` | Yes | `sqlite` locally; switch to `postgres` once your Supabase adapter is wired |
-| `DATABASE_URL` | Supabase | Supabase Postgres connection string (Settings → Database → Connection string) |
-| `HF_TOKEN` / `HF_MODEL_ID` | Optional | Enables live Hugging Face LLM caddie analysis |
-| `PORT` | Auto | Provided automatically by hosting platforms (defaults to `8000`) |
+Current live stack:
+- **Database:** Supabase PostgreSQL (`golf-intelligence`, `ap-south-1`, 8 core 3NF tables)
+- **Backend:** Render Docker Web Service (`https://golf-engine-a2wv.onrender.com`)
+- **Frontend:** Netlify static site (`https://golf.kartikrupal.com`)
+- **Keep-Alive:** UptimeRobot pinging `/api/v1/live` every 12 minutes
 
 ---
 
-## 2. Deploy Backend (FastAPI + Docker)
+## 1. Database (Supabase PostgreSQL)
 
-Build and run with the included `Dockerfile` (or `Procfile`):
+1. Run [storage/sql/supabase_schema.sql](storage/sql/supabase_schema.sql) in the Supabase SQL Editor (idempotent DDL: 8 tables, indexes, triggers, `vw_round_scorecards` view, RLS enabled on all tables).
+2. Seed course catalog data (`courses`, `tees`, `holes`, `hole_yardages`) once.
+3. Copy the **Shared Pooler** connection string (**port `6543`**, percent-encode special characters in password, append `?sslmode=require`).
 
-```bash
-docker build -t golf-intelligence-api .
-docker run -p 8000:8000 --env-file .env golf-intelligence-api
-```
-
-Verify health endpoint returns HTTP `200`:
-```text
-GET https://your-api-domain.com/api/v1/health
-```
-*(Automatically returns HTTP `503` if the database is unreachable, triggering the app's full-screen `Service Unavailable` gate.)*
+> `storage/postgres_store.py` sets `prepare_threshold=None` so `psycopg` v3 works cleanly behind Supabase's Supavisor transaction pooler.
 
 ---
 
-## 3. Deploy Frontend (Website + iPhone PWA)
+## 2. Backend (Render Docker)
 
-Deploy the `frontend/` folder to **Vercel**, **Netlify**, **Cloudflare Pages**, or **Nginx**:
+1. Create a **Web Service** on Render connected to `kartikrupal/Golf-Engine` (`main` branch).
+2. Runtime: **Docker** (uses [Dockerfile](Dockerfile), non-root `appuser`).
+3. Health Check Path: `/api/v1/health`
+4. Required **Environment Variables**:
 
-1. If the API is hosted on a **different domain** from the frontend, inject your API base URL before loading `js/app.js` in `frontend/index.html`:
-   ```html
-   <script>window.__GOLF_API_URL__ = "https://your-api-domain.com/api/v1";</script>
-   ```
-   *(If both share one domain via reverse proxy at `/api/v1`, `frontend/js/config.js` handles it automatically.)*
-2. Add your production frontend URL (e.g. `https://golf.example.com`) to:
-   - **Backend env:** `CORS_ORIGINS`
-   - **Google Cloud Console:** OAuth Client → **Authorized JavaScript origins**
-3. **iPhone / Android Install:** `frontend/manifest.json` and Apple web-app meta tags are already configured, so users can tap **Share → Add to Home Screen** in Safari for a full-screen app experience.
-4. **Native App Store / Play Store (optional):** Wrap `frontend/` with **Capacitor** (`npx cap init`, copy `frontend/` as `webDir`, set `window.__GOLF_API_URL__`) and ship to iOS/Android with zero backend changes.
+| Variable | Value / Notes |
+| --- | --- |
+| `ENVIRONMENT` | `production` |
+| `DB_BACKEND` | `postgres` |
+| `DATABASE_URL` | Supabase pooler URI with `?sslmode=require` |
+| `AUTH_SECRET_KEY` | Random 32+ char secret (`python -c "import secrets; print(secrets.token_hex(32))"`) |
+| `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID |
+| `CORS_ORIGINS` | `https://golf.kartikrupal.com` *(origin only, no trailing slash)* |
+| `HF_TOKEN` | *(Optional)* Hugging Face token (`hf_...`) for live AI coach |
+| `HF_MODEL_ID` | *(Optional)* e.g. `Qwen/Qwen2.5-72B-Instruct` |
+
+5. Prevent free-tier spin-down: add a free **UptimeRobot** HTTP monitor pinging `https://golf-engine-a2wv.onrender.com/api/v1/live` every **12 minutes** *(use `/live`, not `/health`, to avoid waking Supabase unnecessarily)*.
 
 ---
 
-## 4. Connect Supabase PostgreSQL (Next Step)
+## 3. Frontend (Netlify + Custom Subdomain)
 
-1. Create a Supabase project and run `storage/sql/01_schema.sql` through `04_views.sql` (adapt SQLite `AUTOINCREMENT` → `GENERATED ALWAYS AS IDENTITY`, `*_json TEXT` → `JSONB`).
-2. Export your local data in FK-safe order:
-   ```python
-   from storage.sqlite_store import SQLiteGolfRepository
-   snapshot = SQLiteGolfRepository().export_all()
-   ```
-3. Implement `GolfRepository` (defined in `storage/base.py`) using `psycopg` + `DATABASE_URL` and return it from `storage/factory.py` when `DB_BACKEND=postgres`.
-4. Zero changes are needed in `api/`, `engine/`, or `frontend/`.
+1. Import `kartikrupal/Golf-Engine` (`main`) in Netlify:
+   - **Base directory:** *(empty)*
+   - **Build command:** *(empty)*
+   - **Publish directory:** `frontend`
+2. Add custom subdomain `golf.kartikrupal.com` under **Domain management**.
+3. Add a DNS `CNAME` record: `golf` → `<your-site>.netlify.app`.
+4. Production API URL is wired in `frontend/index.html` (only when hostname is not `localhost` / `127.0.0.1`).
+5. *(Paid Netlify teams)* Hide the badge under **Project configuration → General → Powered by Netlify badge → Configure**.
+
+---
+
+## 4. Google Cloud Console
+
+In **APIs & Services → Credentials → OAuth 2.0 Web Client**:
+- Add **`https://golf.kartikrupal.com`** to **Authorized JavaScript origins**.
+- Under **OAuth consent screen / Branding**, verify the public app name is set to **Golf Intelligence**.
+
+---
+
+## 5. Verification Checklist
+
+- `GET https://golf-engine-a2wv.onrender.com/api/v1/live` → `200 {"status":"alive"}`
+- `GET https://golf-engine-a2wv.onrender.com/api/v1/health` → `200 {"status":"healthy",...}`
+- `GET https://golf-engine-a2wv.onrender.com/api/v1/courses` → `200` (`7` courses)
+- Open `https://golf.kartikrupal.com` → Google Sign-In → start a round → save holes → refresh → confirm persistence.

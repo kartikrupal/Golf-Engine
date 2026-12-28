@@ -192,12 +192,14 @@ export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWi
     const topRow = document.createElement("div");
     topRow.className = "round-row-top";
 
+    const notesText = String(round.notes || "").trim();
     const infoDiv = document.createElement("div");
     infoDiv.innerHTML = `
       <div class="round-row-title">${escapeHtml(courseName)}</div>
       <div class="round-row-meta">
         #${escapeHtml(round.id)} • ${escapeHtml(round.played_at || "")} • ${escapeHtml(round.tee_key || "White")} • <strong>${escapeHtml(scoreSummary)}</strong>
       </div>
+      ${notesText ? `<div class="round-row-notes">${escapeHtml(notesText)}</div>` : ""}
     `;
 
     const statusBadge = document.createElement("span");

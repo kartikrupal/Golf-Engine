@@ -179,10 +179,26 @@ p {
 }
 
 .brand {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.brand:hover {
+  opacity: 0.78;
+}
+
+.brand:active {
+  transform: scale(0.97);
 }
 
 .brand-mark {
@@ -897,8 +913,8 @@ p {
 .format-cards-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   align-items: stretch;
 }
 
@@ -1286,6 +1302,47 @@ html.has-session #view-auth {
 
 .save-status.is-offline {
   color: var(--warning);
+}
+
+.hole-fixed-specs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.yardage-chip-readonly {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 6px rgba(0, 0, 0, 0.04);
+  cursor: default;
+}
+
+.yardage-chip-readonly strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.round-row-notes {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  font-style: italic;
+}
+
+.round-notes-pill {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.4;
 }
 
 .yardage-chip {

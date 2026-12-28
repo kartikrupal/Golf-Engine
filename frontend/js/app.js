@@ -47,7 +47,7 @@ const state = {
   courseIndex: 0,
   activeCourseDetails: null,
   selectedTee: null,
-  holeFormat: 18,
+  holeFormat: "18",
   activeRound: null,
   holes: [],
   savedHoles: new Set(),
@@ -71,6 +71,7 @@ const el = {
   toastPill: document.getElementById("toast-pill"),
 
   // Navigation
+  btnBrandHome: document.getElementById("btn-brand-home"),
   desktopNav: document.getElementById("desktop-nav"),
   mobileTabbar: document.getElementById("mobile-tabbar"),
   navButtons: document.querySelectorAll("[data-view]"),
@@ -153,11 +154,14 @@ const el = {
   holeEditorCard: document.getElementById("hole-editor-card"),
   holeEditorForm: document.getElementById("hole-editor-form"),
   editorHoleHeading: document.getElementById("editor-hole-heading"),
+  editorSwipeHint: document.getElementById("editor-swipe-hint"),
   editorHoleMeta: document.getElementById("editor-hole-meta"),
   editorScoreChip: document.getElementById("editor-score-chip"),
   editorThreePuttFlag: document.getElementById("editor-three-putt-flag"),
   holeSaveStatus: document.getElementById("hole-save-status"),
-  holeYardageInput: document.getElementById("hole-yardage-input"),
+  holeParDisplay: document.getElementById("hole-par-display"),
+  holeYardageDisplay: document.getElementById("hole-yardage-display"),
+  holeSiDisplay: document.getElementById("hole-si-display"),
   valStrokes: document.getElementById("val-strokes"),
   valPutts: document.getElementById("val-putts"),
   valPenalties: document.getElementById("val-penalties"),
@@ -185,6 +189,7 @@ const el = {
   viewerSubtitle: document.getElementById("viewer-subtitle"),
   viewerTitle: document.getElementById("viewer-title"),
   viewerStats: document.getElementById("viewer-stats"),
+  viewerNotes: document.getElementById("viewer-notes"),
   viewerTabScorecard: document.getElementById("viewer-tab-scorecard"),
   viewerTabAnalysis: document.getElementById("viewer-tab-analysis"),
   viewerPanelScorecard: document.getElementById("viewer-panel-scorecard"),
@@ -328,6 +333,11 @@ function bindEvents() {
   });
 
   el.btnLogout.addEventListener("click", () => handleLogout());
+  if (el.btnBrandHome) {
+    el.btnBrandHome.addEventListener("click", () => {
+      if (state.user) switchView("setup");
+    });
+  }
   el.userChip.addEventListener("click", () => openProfileView());
 
   el.profHandGroup.querySelectorAll(".par-pill").forEach((pill) => {
@@ -393,7 +403,7 @@ function bindEvents() {
 
   el.formatCardsGrid.querySelectorAll(".format-card").forEach((card) => {
     card.addEventListener("click", () => {
-      state.holeFormat = Number(card.dataset.format);
+      state.holeFormat = normalizeHoleFormat(card.dataset.format);
       el.formatCardsGrid.querySelectorAll(".format-card").forEach((c) => c.classList.toggle("is-selected", c === card));
       updateSetupSummary();
     });
@@ -415,28 +425,6 @@ function bindEvents() {
     () => selectHole(state.activeHoleNumber + 1, "next"),
     () => selectHole(state.activeHoleNumber - 1, "prev")
   );
-
-  el.holeYardageInput.addEventListener("change", () => {
-    const hole = getActiveHole();
-    if (!hole) return;
-    hole.yardage = Math.max(50, Math.min(750, Number(el.holeYardageInput.value || 380)));
-    el.holeYardageInput.value = String(hole.yardage);
-    markHoleDirtyAndAutosave(hole.hole_number);
-    updateHoleEditorDisplay();
-    refreshLiveTotalsAndGrid();
-  });
-
-  document.querySelectorAll(".par-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      const hole = getActiveHole();
-      if (!hole) return;
-      hole.par = Number(pill.dataset.par);
-      if (hole.par === 3) hole.fairway_hit = false;
-      markHoleDirtyAndAutosave(hole.hole_number);
-      updateHoleEditorDisplay();
-      refreshLiveTotalsAndGrid();
-    });
-  });
 
   document.querySelectorAll(".stepper-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -829,7 +817,11 @@ async function tryResumeDraftRound() {
 
     const dbScores = round.scores || [];
     const maxDbHole = dbScores.reduce((m, s) => Math.max(m, Number(s.hole_number) || 0), 0);
-    const inferredFormat = Number(draft.holeFormat) === 9 || (round.holes_played_type === "front_9" && maxDbHole <= 9) ? 9 : 18;
+    const minDbHole = dbScores.length ? dbScores.reduce((m, s) => Math.min(m, Number(s.hole_number) || 18), 18) : 1;
+    let inferredFormat = normalizeHoleFormat(draft.holeFormat || round.holes_played_type);
+    if (!draft.holeFormat && round.holes_played_type === "back_9") inferredFormat = "back_9";
+    else if (!draft.holeFormat && dbScores.length === 9 && minDbHole >= 10) inferredFormat = "back_9";
+    else if (!draft.holeFormat && dbScores.length === 9 && maxDbHole <= 9) inferredFormat = "front_9";
     state.holeFormat = inferredFormat;
 
     const merged = mergeScoresWithTemplate(inferredFormat, dbScores, courseHoles, matchedTee);
@@ -853,7 +845,9 @@ async function tryResumeDraftRound() {
     state.savedHoles = savedSet;
     state.dirtyHoles = dirtySet;
     if (!state.holes.length) return false;
-    state.activeHoleNumber = Math.max(1, Math.min(state.holes.length, Number(draft.holeNumber || 1)));
+    const minH = Number(state.holes[0].hole_number);
+    const maxH = Number(state.holes[state.holes.length - 1].hole_number);
+    state.activeHoleNumber = Math.max(minH, Math.min(maxH, Number(draft.holeNumber || minH)));
     openScoringWorkspace();
     switchView("scorecard");
 
@@ -1231,22 +1225,39 @@ function renderTeeCards(tees) {
   updateSetupSummary();
 }
 
+function normalizeHoleFormat(raw) {
+  const s = String(raw ?? "18").trim().toLowerCase();
+  if (s === "back_9" || s === "back9" || s === "back") return "back_9";
+  if (s === "front_9" || s === "front9" || s === "front" || s === "9") return "front_9";
+  return "18";
+}
+
+function formatHoleLabel(fmt) {
+  const norm = normalizeHoleFormat(fmt);
+  if (norm === "back_9") return "Back 9";
+  if (norm === "front_9") return "Front 9";
+  return "18H";
+}
+
 function updateSetupSummary() {
   const c = state.activeCourseDetails;
   const t = state.selectedTee;
   el.selectedTeeSummary.textContent = t
     ? `${t.name} • ${t.total_yardage ? Number(t.total_yardage).toLocaleString() + " yds" : "—"}`
     : "";
-  el.setupSummaryLine.textContent = c && t ? `${c.name} • ${t.name} • ${state.holeFormat}H` : "Select course & tee";
+  el.setupSummaryLine.textContent = c && t ? `${c.name} • ${t.name} • ${formatHoleLabel(state.holeFormat)}` : "Select course & tee";
 }
 
 function buildHolesTemplate(holeFormat) {
+  const fmt = normalizeHoleFormat(holeFormat);
+  const startHole = fmt === "back_9" ? 10 : 1;
+  const endHole = fmt === "front_9" ? 9 : 18;
   const courseHoles = state.activeCourseDetails?.holes || [];
   const selectedTeeId = state.selectedTee?.id ? Number(state.selectedTee.id) : null;
   const defaultPars = [4, 5, 3, 4, 4, 4, 5, 3, 4, 4, 3, 5, 4, 3, 4, 5, 4, 4];
 
   const holes = [];
-  for (let i = 1; i <= holeFormat; i++) {
+  for (let i = startHole; i <= endHole; i++) {
     const ch = courseHoles.find((h) => Number(h.hole_number) === i);
     const par = ch?.par || defaultPars[(i - 1) % 18];
     let yardage = par === 3 ? 165 : par === 5 ? 520 : 385;
@@ -1259,6 +1270,7 @@ function buildHolesTemplate(holeFormat) {
     holes.push({
       hole_number: i,
       par,
+      stroke_index: ch?.stroke_index ?? i,
       yardage,
       strokes: par,
       putts: 2,
@@ -1279,7 +1291,7 @@ async function handleCreateDraftRound() {
   el.btnCreateRound.disabled = true;
   el.btnCreateRound.textContent = "Starting…";
   try {
-    const holeFormat = state.holeFormat;
+    const holeFormat = normalizeHoleFormat(state.holeFormat);
     const created = await createDraftRound({
       course_id: Number(state.activeCourseDetails.id),
       tee_key: state.selectedTee.name,
@@ -1290,15 +1302,16 @@ async function handleCreateDraftRound() {
 
     state.activeRound = {
       ...created,
+      holes_played_type: holeFormat,
       courses: created.courses || {
         name: state.activeCourseDetails.name,
-        total_par: holeFormat === 9 ? 36 : state.activeCourseDetails.total_par || 72,
+        total_par: holeFormat === "18" ? state.activeCourseDetails.total_par || 72 : 36,
       },
     };
     state.holes = buildHolesTemplate(holeFormat);
     state.savedHoles = new Set();
     state.dirtyHoles = new Set();
-    state.activeHoleNumber = 1;
+    state.activeHoleNumber = holeFormat === "back_9" ? 10 : 1;
     state.activeAnalysis = null;
     state.summaryOpen = false;
     el.fullScorecardDrawer.classList.add("hidden");
@@ -1346,7 +1359,9 @@ function scoreLabelFor(strokes, par) {
 
 function selectHole(holeNumber, direction = "next") {
   if (!state.holes.length) return;
-  const target = Math.max(1, Math.min(state.holes.length, Number(holeNumber)));
+  const minHole = Number(state.holes[0].hole_number);
+  const maxHole = Number(state.holes[state.holes.length - 1].hole_number);
+  const target = Math.max(minHole, Math.min(maxHole, Number(holeNumber)));
   if (target === state.activeHoleNumber && direction !== null) return;
   state.activeHoleNumber = target;
   persistLocalDraft();
@@ -1363,9 +1378,16 @@ function selectHole(holeNumber, direction = "next") {
 function updateHoleEditorDisplay() {
   const hole = getActiveHole();
   if (!hole) return;
+  const firstHoleNum = Number(state.holes[0]?.hole_number ?? 1);
+  if (el.editorSwipeHint) {
+    el.editorSwipeHint.classList.toggle("hidden", Number(hole.hole_number) !== firstHoleNum);
+  }
+  const siText = hole.stroke_index ?? "—";
   el.editorHoleHeading.textContent = `Hole ${hole.hole_number}`;
-  el.editorHoleMeta.textContent = `Par ${hole.par} • ${hole.yardage ?? "—"} yds`;
-  el.holeYardageInput.value = String(hole.yardage ?? 380);
+  el.editorHoleMeta.textContent = `Par ${hole.par} • ${hole.yardage ?? "—"} yds • SI ${siText}`;
+  if (el.holeParDisplay) el.holeParDisplay.textContent = String(hole.par);
+  if (el.holeYardageDisplay) el.holeYardageDisplay.textContent = String(hole.yardage ?? "—");
+  if (el.holeSiDisplay) el.holeSiDisplay.textContent = String(siText);
 
   const chip = scoreLabelFor(Number(hole.strokes), Number(hole.par));
   el.editorScoreChip.textContent = chip.text;
@@ -1376,10 +1398,6 @@ function updateHoleEditorDisplay() {
   el.valPutts.textContent = String(hole.putts);
   el.valPenalties.textContent = String(hole.penalty_strokes || 0);
 
-  document.querySelectorAll(".par-pill").forEach((pill) => {
-    pill.classList.toggle("is-selected", Number(pill.dataset.par) === Number(hole.par));
-  });
-
   const isPar3 = Number(hole.par) === 3;
   setTapToggle(el.toggleGir, Boolean(hole.gir), false);
   setTapToggle(el.toggleFairway, !isPar3 && Boolean(hole.fairway_hit), isPar3);
@@ -1387,9 +1405,11 @@ function updateHoleEditorDisplay() {
   setTapToggle(el.toggleWater, Boolean(hole.water_hazard), false);
   setTapToggle(el.toggleOb, Boolean(hole.out_of_bounds), false);
 
-  el.btnPrevHole.disabled = hole.hole_number <= 1;
-  el.btnNextHole.disabled = hole.hole_number >= state.holes.length;
-  const isFinalHole = hole.hole_number >= state.holes.length;
+  const minHole = Number(state.holes[0]?.hole_number ?? 1);
+  const maxHole = Number(state.holes[state.holes.length - 1]?.hole_number ?? state.holes.length);
+  el.btnPrevHole.disabled = hole.hole_number <= minHole;
+  el.btnNextHole.disabled = hole.hole_number >= maxHole;
+  const isFinalHole = hole.hole_number >= maxHole;
   el.btnSaveHole.textContent = isFinalHole ? "Save Final Hole ✓" : "Save & Next Hole →";
   updateHoleSaveStatusForActive();
 
@@ -1438,7 +1458,8 @@ async function handleSaveHole() {
     persistLocalDraft();
     updateHoleSaveStatusForActive();
     refreshLiveTotalsAndGrid();
-    if (hole.hole_number < state.holes.length) {
+    const maxHoleNum = Number(state.holes[state.holes.length - 1]?.hole_number ?? state.holes.length);
+    if (hole.hole_number < maxHoleNum) {
       selectHole(hole.hole_number + 1, "next");
     } else {
       showToast("All holes saved — ready for AI Debrief", "success");
@@ -1524,6 +1545,11 @@ async function openRoundViewer(roundId) {
       <div class="stat-pill"><span class="stat-label">FIR %</span><strong>${stats.fairwayPct}</strong></div>
       <div class="stat-pill"><span class="stat-label">3-Putt</span><strong>${stats.threePuttRate}</strong></div>
     `;
+    if (el.viewerNotes) {
+      const notesText = String(round.notes || "").trim();
+      el.viewerNotes.textContent = notesText ? `Note: ${notesText}` : "";
+      el.viewerNotes.classList.toggle("hidden", !notesText);
+    }
 
     renderScorecardTable(el.viewerScorecardTbody, scores, -1, () => { });
     renderReadOnlyAnalysisSummary(el.viewerPanelAnalysis, analysis);
@@ -1549,14 +1575,20 @@ async function loadExistingRound(roundId, targetView) {
     state.activeRound = round;
     const rawScores = round.scores || [];
     const maxHole = rawScores.reduce((m, s) => Math.max(m, Number(s.hole_number) || 0), 0);
-    state.holeFormat = rawScores.length === 9 || (round.holes_played_type === "front_9" && maxHole <= 9) ? 9 : 18;
+    const minHole = rawScores.length ? rawScores.reduce((m, s) => Math.min(m, Number(s.hole_number) || 18), 18) : 1;
+    let inferred = normalizeHoleFormat(round.holes_played_type);
+    if (rawScores.length === 9 && minHole >= 10) inferred = "back_9";
+    else if (rawScores.length === 9 && maxHole <= 9) inferred = "front_9";
+    state.holeFormat = inferred;
     state.holes = mergeScoresWithTemplate(state.holeFormat, rawScores, courseHoles, matchedTee);
     state.savedHoles = new Set(rawScores.map((s) => Number(s.hole_number)));
     state.dirtyHoles = new Set();
 
     // Jump directly to first unsaved hole when resuming an incomplete round
     const firstUnsaved = state.holes.find((h) => !state.savedHoles.has(Number(h.hole_number)));
-    state.activeHoleNumber = firstUnsaved && targetView !== "debrief" ? Number(firstUnsaved.hole_number) : 1;
+    state.activeHoleNumber = firstUnsaved && targetView !== "debrief"
+      ? Number(firstUnsaved.hole_number)
+      : Number(state.holes[0]?.hole_number ?? 1);
     state.summaryOpen = false;
     el.fullScorecardDrawer.classList.add("hidden");
     el.btnToggleSummary.textContent = "Show Full Scorecard Summary ▾";

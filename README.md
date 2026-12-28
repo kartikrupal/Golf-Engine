@@ -1,84 +1,189 @@
 # ⛳ Golf Intelligence Engine
 
-AI-powered Golf Analytics and Personalized Caddie Engine built with **LangGraph**, **LangChain**, **FastAPI**, and a **normalized 3NF SQLite relational database**.
+Production full-stack Golf Analytics & AI Caddie platform built with **LangGraph**, **FastAPI**, **Supabase PostgreSQL**, and a mobile-first **Apple Liquid Glass PWA** frontend.
+
+- **Live App:** https://golf.kartikrupal.com *(Netlify)*
+- **Live API:** https://golf-engine-a2wv.onrender.com *(Render Docker + UptimeRobot keep-alive)*
+- **Database:** Supabase PostgreSQL *(8 core 3NF tables, RLS enabled)*
 
 ---
 
-## 📂 Project Structure
+## 🏗️ System Architecture
+
+```text
+┌─────────────────────────────┐
+│  Frontend (Netlify PWA)     │  HTML / CSS / Vanilla ES Modules
+│  https://golf.kartikrupal.com│  Apple Liquid Glass UI + auto-save drafts
+└──────────────┬──────────────┘
+               │ HTTPS + Bearer JWT (Google Sign-In)
+               ▼
+┌─────────────────────────────┐
+│  Backend (Render Docker)    │  FastAPI + Uvicorn (non-root container)
+│  golf-engine-a2wv.onrender  │  /api/v1/live  /api/v1/health
+└──────┬───────────────┬──────┘
+       │               │
+       ▼               ▼
+┌──────────────┐ ┌───────────────────────────┐
+│  Supabase    │ │  LangGraph AI Engine      │
+│  PostgreSQL  │ │  Driving → Putting →      │
+│  (8 tables)  │ │  Scoring → Risk Routing → │
+│  RLS locked  │ │  Deep Dive / Summary +    │
+└──────────────┘ │  PGA Coach Chat           │
+                 └───────────────────────────┘
+```
+
+### LangGraph Analysis Flow (`engine/workflow.py`)
+1. `load_round` → loads hole scores + real course par/yardage from DB.
+2. `validate_round` → checks 9-hole (Front 9 or Back 9) or 18-hole scorecard integrity.
+3. Parallel metric nodes: `driving_analysis`, `putting_analysis`, `scoring_analysis`.
+4. `risk_assessment` → classifies round as **Normal** or **High Risk**.
+5. Conditional routing (`engine/routing/risk_routing.py`):
+   - **Normal Risk** → `overall_analysis` (strengths & tuning plan).
+   - **High Risk** → `detailed_analysis` with reflection review loop (`PASS / REVISE`).
+6. Interactive **PGA Coach Chat** (`POST /api/v1/rounds/{id}/chat`) grounded in that specific round's scorecard.
+
+---
+
+## 📂 Project Structure & File Guide
 
 ```text
 Golf Engine/
-├── engine/                         # Core LangGraph AI Analysis Engine
-│   ├── workflow.py                 # Compiled LangGraph state machine & checkpointer
-│   ├── state.py                    # TypedDict workflow state definition
-│   ├── schemas.py                  # Pydantic & TypedDict data models
-│   ├── llm.py                      # Hugging Face Serverless & offline caddie LLM
-│   ├── nodes/                      # Graph execution nodes
-│   │   ├── load_round.py           # Loads scorecard from state or SQLite database
-│   │   ├── validate.py             # Validates 9/18-hole scorecard integrity
-│   │   ├── driving.py              # Fairways hit %, penalties, hazards
-│   │   ├── putting.py              # Total putts, average putts, 3-putt rate
-│   │   ├── scoring.py              # Score to par, birdies, pars, bogeys, doubles+
-│   │   ├── risk.py                 # Evaluates driving, putting, and scoring risk
-│   │   ├── detailed_analysis.py    # High-risk deep dive + reflection review loop
-│   │   └── overall_analysis.py     # Normal-risk round summary & strengths
-│   └── routing/
-│       └── risk_routing.py         # Conditional edges (validate, risk, reflection)
+├── frontend/                       # Mobile-first iOS PWA (deployed on Netlify)
+│   ├── index.html                  # App shell, Google Sign-In, views, modals
+│   ├── manifest.json               # PWA install metadata (Add to Home Screen)
+│   ├── css/
+│   │   └── styles.css              # Apple Liquid Glass theme, mobile & desktop layout
+│   └── js/
+│       ├── config.js               # Resolves API base URL (localhost vs production)
+│       ├── apiClient.js            # Fetch wrapper, Bearer token, 503 gate handler
+│       ├── components.js           # Reusable UI renderers (course carousel, pills, rounds)
+│       └── app.js                  # State management, auto-save drafts, swipe decks, chat
 │
-├── api/                            # FastAPI REST Backend
-│   ├── server.py                   # FastAPI entrypoint (CORS, health, routes)
-│   ├── auth.py                     # Auth & current user dependency (demo fallback)
+├── api/                            # FastAPI REST Backend (deployed on Render)
+│   ├── server.py                   # App factory, CORS, /api/v1/live & /api/v1/health
+│   ├── auth.py                     # Google ID token verification & Bearer JWT auth
 │   └── routes/
-│       ├── courses.py              # GET /api/v1/courses, /api/v1/courses/{id}
-│       └── rounds.py               # Rounds CRUD, hole entry, analyze, coach chat
+│       ├── auth.py                 # Google Sign-In, /me, profile edit, username check
+│       ├── courses.py              # Course catalog, tees, holes & yardages
+│       └── rounds.py               # Round CRUD, hole upsert, analyze (409 lock), chat
 │
-├── storage/                        # Clean Repository Layer (default: SQLite 3NF)
-│   ├── base.py                     # Abstract GolfRepository contract (Supabase/Postgres-ready)
-│   ├── factory.py                  # DB_BACKEND selector (defaults to sqlite)
-│   ├── sqlite_store.py             # SQLiteGolfRepository + export_all() helper
-│   ├── golf.db                     # Local SQLite 3 database (13 tables, 6 views, 24 triggers)
-│   └── sql/                        # Normalized 3NF schema, indexes, triggers, views, seed
+├── engine/                         # LangGraph AI Analysis Pipeline
+│   ├── workflow.py                 # Compiled StateGraph + checkpointer (WAL SQLite)
+│   ├── state.py                    # TypedDict shared graph state
+│   ├── schemas.py                  # Pydantic structured output schemas
+│   ├── llm.py                      # Hugging Face Inference Router + offline coach fallback
+│   ├── routing/
+│   │   └── risk_routing.py         # Conditional edges (validate, risk, reflection)
+│   └── nodes/
+│       ├── load_round.py           # Hydrates round state from repository
+│       ├── validate.py             # Validates 9H (Front/Back) or 18H scorecards
+│       ├── driving.py              # FIR %, penalties, hazards, lost balls
+│       ├── putting.py              # Total putts, avg putts/hole, 3-putt rate
+│       ├── scoring.py              # Gross/to-par, birdies, pars, bogeys, doubles+
+│       ├── risk.py                 # Driving / putting / scoring risk classification
+│       ├── detailed_analysis.py    # High-risk root-cause dive + review loop
+│       └── overall_analysis.py     # Normal-risk summary & strengths
 │
-├── run_cli.py                      # Run the LangGraph analysis pipeline from CLI
-├── requirements.txt                # Python dependencies
-├── .env                            # Optional HF_TOKEN & HF_MODEL_ID
-└── README.md
+├── storage/                        # Repository Pattern (DB-agnostic)
+│   ├── base.py                     # Abstract GolfRepository interface
+│   ├── factory.py                  # DB_BACKEND selector (postgres / supabase / sqlite)
+│   ├── postgres_store.py           # Production Supabase/Postgres repo (psycopg v3 pool)
+│   ├── sqlite_store.py             # Local SQLite repo for offline tests
+│   ├── migrate_to_supabase.py      # One-shot SQLite → Supabase migration helper
+│   └── sql/
+│       └── supabase_schema.sql     # Canonical 8-table PostgreSQL DDL + RLS + view
+│
+├── tests/
+│   └── test_readiness.py           # Isolation, Par-3 NULL, 409 lock, health, validation
+├── Dockerfile                      # Non-root Python 3.11 production container
+├── Procfile                        # Process entrypoint fallback
+├── requirements.txt                # Pinned Python dependencies
+├── run_cli.py                      # Run LangGraph analysis from terminal
+├── DEPLOYMENT.md                   # Exact production deploy guide
+└── ROADMAP.md                      # AI Coach & future feature roadmap
 ```
 
 ---
 
-## 🚀 Quick Start
+## 🗄️ Database Schema (8 Core 3NF Tables)
 
-1. **Activate virtual environment**:
-   ```powershell
-   .\venv\Scripts\Activate.ps1
-   ```
+Canonical DDL lives in [storage/sql/supabase_schema.sql](storage/sql/supabase_schema.sql).
 
-2. **Run the LangGraph CLI pipeline**:
-   ```powershell
-   python run_cli.py
-   ```
+| Table | Purpose |
+| --- | --- |
+| `courses` | Golf courses (`7` seeded real-world courses) |
+| `tees` | Tee boxes, course rating, slope rating, total yardage |
+| `holes` | Hole number (`1–18`), par, stroke index |
+| `hole_yardages` | Per-hole yardage per tee (`PK: hole_id, tee_id`) |
+| `players` | Google Sign-In profile, `@username`, handicap, home course, bio |
+| `rounds` | Round header (`18`, `front_9`, `back_9`), status, analysis status |
+| `round_scores` | Hole scores (`Par 3 fairway_hit = NULL`, strokes/putts/penalties checks) |
+| `round_analyses` | Structured LangGraph JSONB analysis + synced status trigger |
 
-3. **Start the FastAPI REST server**:
-   ```powershell
-   uvicorn api.server:app --reload
-   ```
-   Open interactive API docs at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+**Security:** Row-Level Security (RLS) is enabled on all 8 tables with no public `anon` policies. `vw_round_scorecards` uses `WITH (security_invoker = true)`. All queries run server-side through FastAPI scoped by authenticated `user_id`.
 
 ---
 
-## 🔗 Key REST Endpoints
+## ✨ Key App Features
 
-- `GET /api/v1/health` — API & database health check (`503` when DB is unavailable)
-- `GET /api/v1/auth/config` / `POST /api/v1/auth/google` — Google Sign-In authentication
-- `GET /api/v1/auth/me` / `PUT /api/v1/auth/profile` — Player profile, career stats, home course & contact
-- `GET /api/v1/courses` — List all golf courses from `storage/golf.db`
-- `GET /api/v1/courses/{course_id}` — Course details with tees, holes, and yardages
-- `GET /api/v1/rounds` — List authenticated player's rounds (strictly isolated)
-- `GET /api/v1/rounds/{round_id}` — Single round with hole scores and analysis
-- `POST /api/v1/rounds` — Create a new round
-- `PUT /api/v1/rounds/{round_id}/holes/{hole_number}` — Upsert a hole score
-- `POST /api/v1/rounds/{round_id}/analyze` — Run LangGraph analysis and persist results
-- `POST /api/v1/rounds/{round_id}/chat` — Interactive PGA Coach debrief chat
+- **Google Sign-In Only** with instant session boot (no login-screen flash on reload).
+- **18 Holes, Front 9 (1–9), and Back 9 (10–18)** round formats.
+- **Dual-Layer Auto-Save** (`localStorage` draft + debounced DB sync + offline retry).
+- **USGA / R&A Scorecard Notation** inside frosted glass hole pills (single/double black circles for birdie/eagle, single/double black squares for bogey/double+).
+- **In-Progress Banner** on Home & Rounds pages so unfinished rounds stay front and center.
+- **Double-Confirmation Delete** protecting rounds and analyses from accidental deletion.
+- **Multi-Tenant Isolation & Concurrency** (`user_id`-namespaced LangGraph threads + per-round `409` lock).
+- **Strict `503` Health Gate** hiding the UI cleanly whenever API/DB is down.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for production website, PWA/mobile app, and Supabase migration steps, and [ROADMAP.md](ROADMAP.md) for deferred features.
+---
+
+## 🚀 Local Development
+
+```powershell
+# 1. Activate virtual environment
+.\venv\Scripts\Activate.ps1
+
+# 2. Configure .env (never commit)
+#    DB_BACKEND=postgres
+#    DATABASE_URL=postgresql://postgres.<ref>:<url-encoded-pw>@aws-1-<region>.pooler.supabase.com:6543/postgres?sslmode=require
+#    AUTH_SECRET_KEY=<32+ char hex secret>
+#    GOOGLE_CLIENT_ID=<your-google-oauth-web-client-id>
+#    HF_TOKEN=<optional hf_... token for live open-source LLM>
+#    HF_MODEL_ID=Qwen/Qwen2.5-72B-Instruct
+
+# 3. Start backend API (port 8000)
+uvicorn api.server:app --host 127.0.0.1 --port 8000 --reload
+
+# 4. Start frontend static server (port 5500, separate terminal)
+python -m http.server 5500 --bind 127.0.0.1 --directory frontend
+```
+
+Run tests (against local SQLite):
+```powershell
+$env:DB_BACKEND="sqlite"
+python -m unittest tests/test_readiness.py -v
+```
+
+---
+
+## 🔗 REST API Reference
+
+| Method & Path | Purpose |
+| --- | --- |
+| `GET /api/v1/live` | Lightweight liveness probe (used by UptimeRobot) |
+| `GET /api/v1/health` | DB readiness probe (`503` if database unreachable) |
+| `GET /api/v1/auth/config` | Returns Google Sign-In client config |
+| `POST /api/v1/auth/google` | Verifies Google ID token, issues Bearer JWT |
+| `GET /api/v1/auth/me` | Current golfer profile + career stats |
+| `PUT /api/v1/auth/profile` | Edit profile (`@username`, handicap, home course, bio) |
+| `GET /api/v1/courses` | List all courses |
+| `GET /api/v1/courses/{id}` | Course details with tees, holes, and yardages |
+| `GET /api/v1/rounds` | List authenticated user's rounds |
+| `POST /api/v1/rounds` | Create draft round |
+| `GET /api/v1/rounds/{id}` | Get round with hole scores and analysis |
+| `PUT /api/v1/rounds/{id}/holes/{n}` | Upsert a single hole score |
+| `POST /api/v1/rounds/{id}/analyze` | Run LangGraph AI debrief (per-round `409` lock) |
+| `POST /api/v1/rounds/{id}/chat` | Ask the AI PGA Coach about the round |
+| `DELETE /api/v1/rounds/{id}` | Delete a round and its scores/analysis |
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for production deployment and [ROADMAP.md](ROADMAP.md) for the AI Coach upgrade plan.

@@ -1,61 +1,50 @@
-# Roadmap & Deferred Features
-
-Everything intentionally postponed for future iterations — kept in one place so you can pick up cleanly when moving to production with **Supabase**, an upgraded **AI Coach**, and **mobile apps**.
+# Golf Intelligence Engine — Roadmap & AI Coach Upgrade Plan
 
 ---
 
-## 1. Cloud Database Migration (Supabase PostgreSQL)
-- Port `storage/sql/01_schema.sql`–`04_views.sql` to PostgreSQL:
-  - `INTEGER PRIMARY KEY AUTOINCREMENT` → `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
-  - `REAL` → `DOUBLE PRECISION`
-  - `*_json TEXT CHECK (json_valid(...))` → `JSONB`
-  - `strftime(...)` → `TIMESTAMPTZ NOT NULL DEFAULT now()`
-  - `?` placeholders → `%s` (`psycopg` v3)
-- Implement `PostgresGolfRepository(GolfRepository)` matching `storage/base.py` using `psycopg_pool.ConnectionPool` and Supabase's pooled `DATABASE_URL` (Supavisor).
-- Wire `DB_BACKEND=postgres` in `storage/factory.py` (no changes needed in `api/`, `engine/`, or `frontend/`).
-- Seed the 7 golf courses (`courses`, `tees`, `holes`, `hole_yardages`) from `SQLiteGolfRepository().export_all()`.
-- Enable **Row-Level Security (RLS)** on player tables (`players`, `rounds`, `round_scores`, `round_analyses`, `player_clubs`, `handicap_history`) with no anonymous public policies.
+## 1. AI Assistant Upgrade Roadmap (Hugging Face Open-Source Models)
+
+Right now [engine/llm.py](engine/llm.py) already connects to Hugging Face's OpenAI-compatible router (`https://router.huggingface.co/hf-inference/v1`) and falls back to a deterministic offline coach whenever `HF_TOKEN` is missing or a call fails.
+
+### Phase 1: Turn On Live Open-Source LLM (10 minutes, Free Tier)
+1. Create a free read-only token at https://huggingface.co/settings/tokens (`Inference Providers` permission).
+2. Add to **Render Environment Variables** (and local `.env`):
+   ```env
+   HF_TOKEN=hf_xxxxxxxxxxxxxxxx
+   HF_MODEL_ID=Qwen/Qwen2.5-72B-Instruct
+   ```
+3. **Recommended Open-Source Models on Hugging Face (Ranked for Golf Coaching):**
+   | Model | Strength | Speed / Cost |
+   | --- | --- | --- |
+   | **`Qwen/Qwen2.5-72B-Instruct`** *(default)* | Best JSON schema reliability & math reasoning for Strokes Gained | Fast via HF Router, low cost |
+   | **`meta-llama/Llama-3.3-70B-Instruct`** | Most natural, tour-caddie conversational tone in Coach chat | Fast via HF Router |
+   | **`deepseek-ai/DeepSeek-V3`** / **`R1`** | Deepest root-cause strategic analysis on tough rounds | Slightly slower |
+   | **`Qwen/Qwen2.5-7B-Instruct`** | Ultra-fast, lowest cost fallback for simple prompts | Fastest |
+4. **Automatic Fallback Chain:** Try primary model → fallback to `Qwen/Qwen2.5-7B-Instruct` → fallback to offline deterministic coach so users never see an error screen.
+
+### Phase 2: Real Golf Domain Intelligence (Strokes Gained + Club Strategy)
+1. **Computed Strokes Gained approximations** in `engine/nodes/` (`SG: Off-the-Tee`, `SG: Approach`, `SG: Putting`) benchmarked against the player's **real `handicap_index`** from `players`.
+2. **Pass hole-by-hole miss patterns & tee yardages** directly to the coach prompt so advice cites exact holes (e.g., *"Hole 14 Par 4, 415 yds: water penalty + double bogey"*).
+3. **Smart Retry + JSON Repair** around structured Pydantic outputs so open-source models never break the 4-card debrief deck.
+4. **Streaming Coach Chat** (`Server-Sent Events`) so answers appear word-by-word on mobile instead of waiting for the full paragraph.
+
+### Phase 3: Persistent Coach Memory & Cross-Round Intelligence
+1. **Cross-round memory table (`player_trends` or summary query):** Pull the golfer's **last 5–10 rounds** into Coach Chat so it can answer *"Am I improving my 3-putts this month?"* or *"What's my worst hole at Chandigarh Golf Club?"*.
+2. **Persist Coach Chat history** in Postgres (`round_chat_messages`) so conversations survive app restarts and device switches.
+3. **Postgres LangGraph Checkpointer:** Swap `langgraph-checkpoint-sqlite` for `langgraph-checkpoint-postgres` (pointing at Supabase) for stateless horizontal scaling.
+
+### Phase 4: Observability, Safety & Evals
+1. Enable **LangSmith** tracing (`LANGCHAIN_TRACING_V2=true`) to monitor latency, token cost, and prompt quality.
+2. Add an offline eval suite of 10–15 real scorecard edge cases (Par-3-heavy 9H, high-penalty blow-up round, zero-3-putt scratch round) to verify coach advice never hallucinates hole numbers or clichés.
+3. Per-user rate limiting on `/analyze` and `/chat` to protect Hugging Face quota.
 
 ---
 
-## 2. Profile Picture Storage (Object Storage Instead of DB Base64)
-- **Current state:** Google profile picture URL is saved by default (`~100 bytes`). Custom uploads are resized client-side to `256×256` JPEG (`~15–25 KB`) and temporarily stored as a base64 `data:image/jpeg;base64,...` string in `players.avatar_url`.
-- **Planned upgrade:** Move custom uploads out of the SQL table into **Supabase Storage** (or Cloudflare R2 / AWS S3):
-  - Create a public **`avatars`** bucket.
-  - Upload to `avatars/<player_id>.jpg` with `upsert: true` (overwrites old image automatically — no orphaned files).
-  - Save only the public **HTTPS CDN URL** in `players.avatar_url` (zero DB schema change required).
+## 2. Product & Platform Features (Deferred)
 
----
-
-## 3. AI Coach Model Upgrade & Memory
-- **Current state:** Uses Hugging Face Serverless Router (`Qwen/Qwen2.5-72B-Instruct`) with deterministic fallback in `engine/llm.py`.
-- **Planned upgrades:**
-  - Switch primary LLM to **Gemini 2.5 Flash** or **OpenAI `gpt-4o-mini`** with strict native JSON schema output (faster ~1–2s debriefs and higher Pydantic reliability).
-  - Run deterministic Python quality checks before invoking the LLM critic loop (`ReviewDetailed`) to cut latency and token costs by ~50–65%.
-  - Add per-user daily quotas (e.g., analyses/day & chat turns/day) to protect API budgets.
-  - **Persistent chat history:** Store coach conversations in a `round_chat_messages` table so chats persist across refreshes and devices.
-  - **Cross-round memory:** Include the player's last 5 rounds (`vw_round_scorecards` + `vw_course_hole_difficulty`) in prompts so the coach catches multi-round trends.
-  - **Streaming & voice:** Add SSE streaming for instant coach replies and optional voice input on mobile.
-
----
-
-## 4. Auth & Account Enhancements
-- **Google OAuth Consent Screen rename:** In Google Cloud Console → **APIs & Services → OAuth consent screen → Branding**, update App Name from `TRICITY GOLF` to `Golf Intelligence`.
-- **Sign in with Apple (for iOS App Store):** Required alongside Google Sign-In if publishing to the Apple App Store (simplest when adopting **Supabase Auth**).
-- **Local Email/Password & Forgot Password (optional):** Previously deferred in favor of Google Sign-In only. If re-added later:
-  - Strong password policy (`8+` chars, upper, lower, digit, symbol, anti-pattern check) + salted `scrypt` hashing.
-  - DB-backed login lockout (`5` failed attempts → `15` min lock).
-  - SHA-256 hashed single-use expiring OTP codes sent via SMTP (`password_reset_tokens` table) + `token_version` revocation on reset.
-
----
-
-## 5. Mobile App & Production Polish
-- **Native iOS / Android packaging:** Wrap `frontend/` with **Capacitor**, inject `window.__GOLF_API_URL__`, and deploy to App Store / Play Store.
-- **Offline scorecard queue:** Queue hole updates locally in `localStorage` / IndexedDB when golfers lose cellular signal on the course, and sync once reconnected.
-- **Scorecard photo OCR:** Finish implementing `POST /api/v1/rounds/extract-scorecard` (currently a stub in `api/routes/rounds.py`).
-- **Trim `storage/sql/05_seed_data.sql`:** Keep only course catalog inserts (`courses`, `tees`, `holes`, `hole_yardages`) so rebuilding from SQL scripts matches the clean production `storage/golf.db` state.
-- **Production security & deploy checklist** (see also [DEPLOYMENT.md](DEPLOYMENT.md)):
-  - Set a strong `AUTH_SECRET_KEY` and restrict `CORS_ORIGINS` to your production domains.
-  - Add production frontend origin to Google Cloud Console **Authorized JavaScript origins**.
-  - Set `window.__GOLF_API_URL__` if frontend and FastAPI are hosted on separate domains.
-  - Verify `/api/v1/health` returns `200` (and `503` when DB is unreachable).
+- **Custom Profile Avatars on Supabase Storage:** Public `avatars` bucket with client-side 256×256 WebP resize + CDN URL stored in `players.avatar_url`.
+- **Native iOS / Android App (Capacitor):** Wrap `frontend/` with Capacitor for App Store & Play Store builds.
+- **Sign in with Apple:** Required alongside Google Sign-In when shipping on the Apple App Store.
+- **Scorecard Photo Scanner (OCR):** Snap a paper scorecard photo to pre-fill hole scores.
+- **Offline Sync Queue (IndexedDB + Service Worker):** Full on-course dead-zone resilience with background sync indicator.
+- **Weather & Course Handicap Integration:** Optional auto-fill using course slope/rating and live wind data.
