@@ -1051,23 +1051,55 @@ p {
 }
 
 .hole-pill-score {
-  font-size: 0.94rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 0.88rem;
   font-weight: 800;
+  line-height: 1;
+  margin-top: 1px;
 }
 
-.hole-pill.is-birdie {
-  background: var(--primary-soft);
-  border-color: #34d399;
+/* Saved holes turn clean golf green so golfers immediately see where they left off */
+.hole-pill.is-saved {
+  background: #e6f4ea;
+  border-color: #1e8e3e;
+  color: #0d5027;
 }
 
-.hole-pill.is-double {
-  background: var(--warning-soft);
-  border-color: #fbbf24;
+.hole-pill.is-saved .hole-pill-num {
+  color: #1e6f3e;
 }
 
-.hole-pill.is-three-putt {
+.hole-pill.is-saved.is-three-putt {
   background: var(--danger-soft);
-  border-color: #f87171;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+/* Traditional USGA / R&A Scorecard Notation */
+.score-mark.is-birdie {
+  border: 1.5px solid #146c43;
+  border-radius: 999px;
+}
+
+.score-mark.is-eagle {
+  border: 1.5px solid #146c43;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1.5px #e6f4ea, 0 0 0 3px #146c43;
+}
+
+.score-mark.is-bogey {
+  border: 1.5px solid #b45309;
+  border-radius: 3px;
+}
+
+.score-mark.is-double-bogey {
+  border: 1.5px solid #b91c1c;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1.5px #e6f4ea, 0 0 0 3px #b91c1c;
 }
 
 .hole-pill.is-active {
@@ -1077,8 +1109,24 @@ p {
   transform: scale(1.06);
 }
 
+.hole-pill.is-active.is-saved {
+  box-shadow: 0 0 0 2px #1e8e3e;
+}
+
 .hole-pill.is-active .hole-pill-num {
   color: rgba(255, 255, 255, 0.72);
+}
+
+.hole-pill.is-active .score-mark.is-birdie,
+.hole-pill.is-active .score-mark.is-eagle,
+.hole-pill.is-active .score-mark.is-bogey,
+.hole-pill.is-active .score-mark.is-double-bogey {
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+.hole-pill.is-active .score-mark.is-eagle,
+.hole-pill.is-active .score-mark.is-double-bogey {
+  box-shadow: 0 0 0 1.5px var(--text), 0 0 0 3px rgba(255, 255, 255, 0.92);
 }
 
 .hole-deck-shell {
@@ -1122,6 +1170,10 @@ p {
   font-weight: 700;
   color: var(--primary);
   opacity: 0.9;
+}
+
+.save-status.is-unsaved {
+  color: var(--text-muted, #6e6e73);
 }
 
 .save-status.is-saving {

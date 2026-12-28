@@ -50,6 +50,8 @@ const state = {
   holeFormat: 18,
   activeRound: null,
   holes: [],
+  savedHoles: new Set(),
+  dirtyHoles: new Set(),
   activeHoleNumber: 1,
   activeAnalysis: null,
   debriefSlideIndex: 0,
@@ -637,8 +639,10 @@ function persistLocalDraft() {
       key,
       JSON.stringify({
         roundId: state.activeRound.id,
+        holeFormat: state.holeFormat,
         holeNumber: state.activeHoleNumber,
         holes: state.holes,
+        savedHoles: Array.from(state.savedHoles || []),
         dirtyHoles: Array.from(state.dirtyHoles || []),
         updatedAt: Date.now(),
       })
@@ -684,11 +688,23 @@ function markHoleDirtyAndAutosave(holeNumber) {
   state.autosaveTimer = setTimeout(() => flushDirtyHoles(), 550);
 }
 
+function updateHoleSaveStatusForActive() {
+  const holeNum = Number(state.activeHoleNumber);
+  if (state.dirtyHoles?.has(holeNum)) {
+    setSaveStatus(navigator.onLine ? "Saving…" : "Saved offline", navigator.onLine ? "saving" : "offline");
+  } else if (state.savedHoles?.has(holeNum)) {
+    setSaveStatus("Saved ✓", "ok");
+  } else {
+    setSaveStatus("Not saved", "unsaved");
+  }
+}
+
 async function flushDirtyHoles({ keepalive = false } = {}) {
   if (!state.activeRound || !state.dirtyHoles || state.dirtyHoles.size === 0) return;
   clearTimeout(state.autosaveTimer);
   const roundId = state.activeRound.id;
   const toSync = Array.from(state.dirtyHoles);
+  if (!state.savedHoles) state.savedHoles = new Set();
   let failed = false;
 
   for (const hNum of toSync) {
@@ -700,6 +716,7 @@ async function flushDirtyHoles({ keepalive = false } = {}) {
     try {
       await upsertHoleScore(roundId, hNum, hole, { keepalive });
       state.dirtyHoles.delete(hNum);
+      state.savedHoles.add(Number(hNum));
     } catch {
       failed = true;
     }
@@ -709,8 +726,25 @@ async function flushDirtyHoles({ keepalive = false } = {}) {
   if (failed) {
     setSaveStatus("Saved offline", "offline");
   } else {
-    setSaveStatus("Saved ✓", "ok");
+    updateHoleSaveStatusForActive();
   }
+  refreshLiveTotalsAndGrid();
+}
+
+function mergeScoresWithTemplate(holeCount, dbScores, courseHoles, matchedTee) {
+  const base = buildHolesTemplate(holeCount);
+  const byNum = new Map();
+  (dbScores || []).forEach((s) => {
+    const ch = courseHoles.find((h) => Number(h.hole_number) === Number(s.hole_number));
+    const par = s.par || ch?.par || 4;
+    let yardage = s.yardage || (par === 3 ? 165 : par === 5 ? 520 : 385);
+    if (!s.yardage && ch?.course_hole_tees?.length) {
+      const tm = matchedTee ? ch.course_hole_tees.find((t) => Number(t.tee_id) === Number(matchedTee.id)) : null;
+      yardage = tm?.yardage || ch.course_hole_tees[0].yardage || yardage;
+    }
+    byNum.set(Number(s.hole_number), { ...s, par, yardage });
+  });
+  return base.map((tpl) => byNum.get(Number(tpl.hole_number)) || tpl);
 }
 
 async function tryResumeDraftRound() {
@@ -733,33 +767,32 @@ async function tryResumeDraftRound() {
     state.selectedTee = matchedTee || state.selectedTee;
     state.activeRound = round;
 
-    // Start from DB scores, then overlay any unsynced local draft holes
-    const dbScores = (round.scores || []).map((s) => {
-      const ch = courseHoles.find((h) => Number(h.hole_number) === Number(s.hole_number));
-      const par = s.par || ch?.par || 4;
-      let yardage = s.yardage || (par === 3 ? 165 : par === 5 ? 520 : 385);
-      if (!s.yardage && ch?.course_hole_tees?.length) {
-        const tm = matchedTee ? ch.course_hole_tees.find((t) => Number(t.tee_id) === Number(matchedTee.id)) : null;
-        yardage = tm?.yardage || ch.course_hole_tees[0].yardage || yardage;
-      }
-      return { ...s, par, yardage };
-    });
+    const dbScores = round.scores || [];
+    const maxDbHole = dbScores.reduce((m, s) => Math.max(m, Number(s.hole_number) || 0), 0);
+    const inferredFormat = Number(draft.holeFormat) === 9 || (round.holes_played_type === "front_9" && maxDbHole <= 9) ? 9 : 18;
+    state.holeFormat = inferredFormat;
 
+    const merged = mergeScoresWithTemplate(inferredFormat, dbScores, courseHoles, matchedTee);
     const dirtySet = new Set((draft.dirtyHoles || []).map(Number));
+    const savedSet = Array.isArray(draft.savedHoles)
+      ? new Set(draft.savedHoles.map(Number))
+      : new Set(dbScores.map((s) => Number(s.hole_number)));
+    // Always include holes that genuinely exist in the database
+    dbScores.forEach((s) => savedSet.add(Number(s.hole_number)));
+
     if (Array.isArray(draft.holes) && draft.holes.length) {
-      state.holes = dbScores.length ? dbScores : draft.holes;
       draft.holes.forEach((dh) => {
         if (dirtySet.has(Number(dh.hole_number))) {
-          const idx = state.holes.findIndex((h) => Number(h.hole_number) === Number(dh.hole_number));
-          if (idx >= 0) state.holes[idx] = { ...state.holes[idx], ...dh };
+          const idx = merged.findIndex((h) => Number(h.hole_number) === Number(dh.hole_number));
+          if (idx >= 0) merged[idx] = { ...merged[idx], ...dh };
         }
       });
-    } else {
-      state.holes = dbScores;
     }
 
-    if (!state.holes.length) return false;
+    state.holes = merged;
+    state.savedHoles = savedSet;
     state.dirtyHoles = dirtySet;
+    if (!state.holes.length) return false;
     state.activeHoleNumber = Math.max(1, Math.min(state.holes.length, Number(draft.holeNumber || 1)));
     openScoringWorkspace();
     switchView("scorecard");
@@ -767,7 +800,7 @@ async function tryResumeDraftRound() {
     if (dirtySet.size > 0) {
       await flushDirtyHoles();
     } else {
-      setSaveStatus("Saved ✓", "ok");
+      updateHoleSaveStatusForActive();
     }
     showToast(`Resumed at Hole ${state.activeHoleNumber}`, "info");
     return true;
@@ -1197,6 +1230,8 @@ async function handleCreateDraftRound() {
       },
     };
     state.holes = buildHolesTemplate(holeFormat);
+    state.savedHoles = new Set();
+    state.dirtyHoles = new Set();
     state.activeHoleNumber = 1;
     state.activeAnalysis = null;
     state.summaryOpen = false;
@@ -1204,13 +1239,9 @@ async function handleCreateDraftRound() {
     el.btnToggleSummary.setAttribute("aria-expanded", "false");
     el.btnToggleSummary.textContent = "Show Full Scorecard Summary ▾";
 
-    for (const h of state.holes) {
-      await upsertHoleScore(state.activeRound.id, h.hole_number, h);
-    }
-
     openScoringWorkspace();
     persistLocalDraft();
-    setSaveStatus("Saved ✓", "ok");
+    updateHoleSaveStatusForActive();
     switchView("scorecard");
     showToast(`Round #${state.activeRound.id} started`, "success");
   } catch (err) {
@@ -1294,6 +1325,7 @@ function updateHoleEditorDisplay() {
   el.btnNextHole.disabled = hole.hole_number >= state.holes.length;
   const isFinalHole = hole.hole_number >= state.holes.length;
   el.btnSaveHole.textContent = isFinalHole ? "Save Final Hole ✓" : "Save & Next Hole →";
+  updateHoleSaveStatusForActive();
 
   // Show flashy Analyze button ONLY on final hole (Hole 18 for 18H, Hole 9 for 9H)
   const wasHidden = el.btnRunAnalysis.classList.contains("hidden");
@@ -1320,7 +1352,7 @@ function refreshLiveTotalsAndGrid() {
 
   renderHolePills(el.holePillsStrip, state.holes, state.activeHoleNumber, (holeNum) => {
     selectHole(holeNum, holeNum >= state.activeHoleNumber ? "next" : "prev");
-  });
+  }, state.savedHoles);
   renderScorecardTable(el.scorecardTbody, state.holes, state.activeHoleNumber, (holeNum) => {
     selectHole(holeNum, holeNum >= state.activeHoleNumber ? "next" : "prev");
   });
@@ -1335,8 +1367,10 @@ async function handleSaveHole() {
   try {
     await upsertHoleScore(state.activeRound.id, hole.hole_number, hole);
     if (state.dirtyHoles) state.dirtyHoles.delete(Number(hole.hole_number));
+    if (!state.savedHoles) state.savedHoles = new Set();
+    state.savedHoles.add(Number(hole.hole_number));
     persistLocalDraft();
-    setSaveStatus("Saved ✓", "ok");
+    updateHoleSaveStatusForActive();
     refreshLiveTotalsAndGrid();
     if (hole.hole_number < state.holes.length) {
       selectHole(hole.hole_number + 1, "next");
@@ -1443,21 +1477,15 @@ async function loadExistingRound(roundId, targetView) {
     state.selectedTee = matchedTee || state.selectedTee;
     state.activeRound = round;
     const rawScores = round.scores || [];
-    state.holeFormat = rawScores.length === 9 ? 9 : 18;
-    state.holes = rawScores.length
-      ? rawScores.map((s) => {
-        const ch = courseHoles.find((h) => Number(h.hole_number) === Number(s.hole_number));
-        const par = s.par || ch?.par || 4;
-        let yardage = s.yardage || (par === 3 ? 165 : par === 5 ? 520 : 385);
-        if (!s.yardage && ch?.course_hole_tees?.length) {
-          const tm = matchedTee ? ch.course_hole_tees.find((t) => Number(t.tee_id) === Number(matchedTee.id)) : null;
-          yardage = tm?.yardage || ch.course_hole_tees[0].yardage || yardage;
-        }
-        return { ...s, par, yardage };
-      })
-      : buildHolesTemplate(18);
+    const maxHole = rawScores.reduce((m, s) => Math.max(m, Number(s.hole_number) || 0), 0);
+    state.holeFormat = rawScores.length === 9 || (round.holes_played_type === "front_9" && maxHole <= 9) ? 9 : 18;
+    state.holes = mergeScoresWithTemplate(state.holeFormat, rawScores, courseHoles, matchedTee);
+    state.savedHoles = new Set(rawScores.map((s) => Number(s.hole_number)));
+    state.dirtyHoles = new Set();
 
-    state.activeHoleNumber = 1;
+    // Jump directly to first unsaved hole when resuming an incomplete round
+    const firstUnsaved = state.holes.find((h) => !state.savedHoles.has(Number(h.hole_number)));
+    state.activeHoleNumber = firstUnsaved && targetView !== "debrief" ? Number(firstUnsaved.hole_number) : 1;
     state.summaryOpen = false;
     el.fullScorecardDrawer.classList.add("hidden");
     el.btnToggleSummary.textContent = "Show Full Scorecard Summary ▾";
@@ -1509,8 +1537,10 @@ async function handleRunAnalysis() {
   if (!state.activeRound) return;
   setAnalyzeButtonBusy(true);
   try {
+    if (!state.savedHoles) state.savedHoles = new Set();
     for (const h of state.holes) {
       await upsertHoleScore(state.activeRound.id, h.hole_number, h);
+      state.savedHoles.add(Number(h.hole_number));
     }
     const analysis = await analyzeRound(state.activeRound.id);
     state.activeAnalysis = analysis;

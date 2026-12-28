@@ -105,25 +105,45 @@ export function renderScorecardTable(tbody, holes, activeHoleNumber, onSelectHol
 
 /**
  * Render clickable hole stepper pills above the hole editor & scorecard.
+ * Saved holes turn green; traditional USGA/R&A score symbols mark saved scores:
+ *   - Eagle or better (≤ -2): double circle
+ *   - Birdie (-1): single circle
+ *   - Par (0): plain number
+ *   - Bogey (+1): single square
+ *   - Double bogey or worse (≥ +2): double square
  */
-export function renderHolePills(container, holes, activeHoleNumber, onSelectHole) {
+export function renderHolePills(container, holes, activeHoleNumber, onSelectHole, savedHoles = null) {
   container.innerHTML = "";
+  const savedSet = savedHoles instanceof Set ? savedHoles : null;
 
   holes.forEach((hole) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    const diff = Number(hole.strokes) - Number(hole.par);
+    const holeNum = Number(hole.hole_number);
+    const strokes = Number(hole.strokes);
+    const par = Number(hole.par);
+    const diff = strokes - par;
+    const isSaved = savedSet ? savedSet.has(holeNum) : true;
+
     btn.className = "hole-pill";
-    if (Number(hole.hole_number) === Number(activeHoleNumber)) btn.classList.add("is-active");
-    if (Number(hole.putts) >= 3) btn.classList.add("is-three-putt");
-    else if (diff < 0) btn.classList.add("is-birdie");
-    else if (diff >= 2) btn.classList.add("is-double");
+    if (isSaved) btn.classList.add("is-saved");
+    if (holeNum === Number(activeHoleNumber)) btn.classList.add("is-active");
+    if (isSaved && Number(hole.putts) >= 3) btn.classList.add("is-three-putt");
+
+    let scoreCls = "hole-pill-score";
+    if (isSaved) {
+      if (diff <= -2) scoreCls += " score-mark is-eagle";
+      else if (diff === -1) scoreCls += " score-mark is-birdie";
+      else if (diff === 1) scoreCls += " score-mark is-bogey";
+      else if (diff >= 2) scoreCls += " score-mark is-double-bogey";
+    }
 
     btn.innerHTML = `
       <span class="hole-pill-num">${escapeHtml(hole.hole_number)}</span>
-      <span class="hole-pill-score">${escapeHtml(hole.strokes)}</span>
+      <span class="${scoreCls}">${escapeHtml(hole.strokes)}</span>
     `;
-    btn.title = `Hole ${hole.hole_number} — Par ${hole.par}, ${hole.strokes} strokes`;
+    const statusLabel = isSaved ? "Saved" : "Not saved";
+    btn.title = `Hole ${hole.hole_number} — Par ${hole.par}, ${hole.strokes} strokes (${statusLabel})`;
     btn.addEventListener("click", () => onSelectHole(hole.hole_number));
     container.appendChild(btn);
   });
