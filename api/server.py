@@ -25,12 +25,17 @@ app = FastAPI(
 )
 
 # Safe CORS configuration: never pair wildcard '*' with allow_credentials=True
+_is_prod = os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
 _raw_origins = os.getenv("CORS_ORIGINS", "*").strip()
 if _raw_origins == "*" or not _raw_origins:
     _cors_origins = ["*"]
     _cors_allow_credentials = False
 else:
     _cors_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+    if not _is_prod:
+        for _local_origin in ("http://127.0.0.1:5500", "http://localhost:5500"):
+            if _local_origin not in _cors_origins:
+                _cors_origins.append(_local_origin)
     _cors_allow_credentials = True
 
 app.add_middleware(

@@ -128,7 +128,25 @@
             <p class="ios-eyebrow">New Round</p>
             <h2 id="setup-heading">Choose your course</h2>
           </div>
-          <span class="ios-counter" id="course-counter">1 / 7</span>
+          <div class="header-right-tools">
+            <button type="button" id="btn-toggle-course-search" class="icon-circle-btn" aria-label="Search courses"
+              aria-expanded="false" aria-controls="course-search-bar" title="Search courses">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+              </svg>
+            </button>
+            <span class="ios-counter" id="course-counter">1 / 9</span>
+          </div>
+        </div>
+
+        <!-- Expandable Course Search Bar (hidden until search icon tapped) -->
+        <div id="course-search-bar" class="course-search-bar hidden">
+          <input type="search" id="course-search-input" class="ios-input course-search-input"
+            placeholder="Search course name, city, or country…" autocomplete="off" />
+          <button type="button" id="btn-clear-course-search" class="search-clear-btn hidden"
+            aria-label="Clear search">✕</button>
         </div>
 
         <!-- Horizontal Scroll-Snap Course Peek Carousel -->
@@ -370,7 +388,17 @@
             <p class="ios-eyebrow">History</p>
             <h2 id="rounds-heading">My Rounds</h2>
           </div>
-          <button type="button" id="btn-rounds-new" class="btn btn-primary btn-pill btn-sm">+ New</button>
+          <div class="header-right-tools">
+            <select id="rounds-sort-select" class="ios-sort-select" aria-label="Sort rounds">
+              <option value="in_progress">In Progress First</option>
+              <option value="date_desc">Date: Newest</option>
+              <option value="date_asc">Date: Oldest</option>
+              <option value="score_asc">Score: Lowest</option>
+              <option value="score_desc">Score: Highest</option>
+              <option value="course_asc">Course: A–Z</option>
+            </select>
+            <button type="button" id="btn-rounds-new" class="btn btn-primary btn-pill btn-sm">+ New</button>
+          </div>
         </div>
         <div id="saved-rounds-list" class="rounds-list"></div>
       </section>

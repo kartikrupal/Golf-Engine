@@ -152,7 +152,7 @@ export function renderHolePills(container, holes, activeHoleNumber, onSelectHole
 /**
  * Render saved rounds list view with Read-Only View, Edit, Debrief, and Delete.
  */
-export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWizard, onOpenDebrief, onDeleteRound }) {
+export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWizard, onOpenDebrief, onDeleteRound }, sortBy = "in_progress") {
   container.innerHTML = "";
 
   if (!rounds || rounds.length === 0) {
@@ -162,12 +162,39 @@ export function renderSavedRoundsList(container, rounds, { onViewRound, onOpenWi
     return;
   }
 
-  // Sort running / unanalyzed rounds to the very top so they're always front & center
+  const scoreVal = (r) => (r.total_strokes != null ? Number(r.total_strokes) : null);
+  const dateVal = (r) => String(r.played_at || "");
+  const nameVal = (r) => String(r.courses?.name || "").toLowerCase();
+
   const sorted = [...rounds].sort((a, b) => {
+    if (sortBy === "date_desc") {
+      return dateVal(b).localeCompare(dateVal(a)) || Number(b.id) - Number(a.id);
+    }
+    if (sortBy === "date_asc") {
+      return dateVal(a).localeCompare(dateVal(b)) || Number(a.id) - Number(b.id);
+    }
+    if (sortBy === "score_asc") {
+      const sa = scoreVal(a), sb = scoreVal(b);
+      if (sa === null && sb === null) return Number(b.id) - Number(a.id);
+      if (sa === null) return 1;
+      if (sb === null) return -1;
+      return sa - sb || dateVal(b).localeCompare(dateVal(a));
+    }
+    if (sortBy === "score_desc") {
+      const sa = scoreVal(a), sb = scoreVal(b);
+      if (sa === null && sb === null) return Number(b.id) - Number(a.id);
+      if (sa === null) return 1;
+      if (sb === null) return -1;
+      return sb - sa || dateVal(b).localeCompare(dateVal(a));
+    }
+    if (sortBy === "course_asc") {
+      return nameVal(a).localeCompare(nameVal(b)) || dateVal(b).localeCompare(dateVal(a));
+    }
+    // Default: in_progress first, then newest round id
     const aOpen = a.analysis_status !== "analyzed" ? 0 : 1;
     const bOpen = b.analysis_status !== "analyzed" ? 0 : 1;
     if (aOpen !== bOpen) return aOpen - bOpen;
-    return Number(b.id) - Number(a.id);
+    return dateVal(b).localeCompare(dateVal(a)) || Number(b.id) - Number(a.id);
   });
 
   sorted.forEach((round) => {

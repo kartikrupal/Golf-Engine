@@ -44,7 +44,9 @@ const state = {
   activeView: "auth",
   user: null,
   courses: [],
+  courseFilter: "",
   courseIndex: 0,
+  roundsSort: "in_progress",
   activeCourseDetails: null,
   selectedTee: null,
   holeFormat: "18",
@@ -123,6 +125,10 @@ const el = {
 
   // Setup
   resumeRoundBanner: document.getElementById("resume-round-banner"),
+  btnToggleCourseSearch: document.getElementById("btn-toggle-course-search"),
+  courseSearchBar: document.getElementById("course-search-bar"),
+  courseSearchInput: document.getElementById("course-search-input"),
+  btnClearCourseSearch: document.getElementById("btn-clear-course-search"),
   courseCounter: document.getElementById("course-counter"),
   coursePrevBtn: document.getElementById("course-prev-btn"),
   courseNextBtn: document.getElementById("course-next-btn"),
@@ -179,6 +185,7 @@ const el = {
   scorecardTbody: document.getElementById("scorecard-tbody"),
 
   // Rounds
+  roundsSortSelect: document.getElementById("rounds-sort-select"),
   savedRoundsList: document.getElementById("saved-rounds-list"),
   btnRoundsNew: document.getElementById("btn-rounds-new"),
 
@@ -496,6 +503,45 @@ function bindEvents() {
 
   // Rounds & Read-Only Viewer
   el.btnRoundsNew.addEventListener("click", () => switchView("setup"));
+  if (el.roundsSortSelect) {
+    el.roundsSortSelect.addEventListener("change", () => {
+      state.roundsSort = el.roundsSortSelect.value || "in_progress";
+      renderCurrentRoundsList();
+    });
+  }
+  if (el.btnToggleCourseSearch && el.courseSearchBar && el.courseSearchInput) {
+    el.btnToggleCourseSearch.addEventListener("click", () => {
+      const opening = el.courseSearchBar.classList.contains("hidden");
+      el.courseSearchBar.classList.toggle("hidden", !opening);
+      el.btnToggleCourseSearch.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        el.courseSearchInput.focus();
+      } else if (state.courseFilter) {
+        state.courseFilter = "";
+        el.courseSearchInput.value = "";
+        if (el.btnClearCourseSearch) el.btnClearCourseSearch.classList.add("hidden");
+        renderCourseCarousel();
+        if (getFilteredCourses().length) selectCourse(0, false);
+      }
+    });
+    el.courseSearchInput.addEventListener("input", () => {
+      state.courseFilter = el.courseSearchInput.value.trim().toLowerCase();
+      if (el.btnClearCourseSearch) el.btnClearCourseSearch.classList.toggle("hidden", !state.courseFilter);
+      renderCourseCarousel();
+      if (getFilteredCourses().length) selectCourse(0, false);
+      else el.courseCounter.textContent = "0 / 0";
+    });
+  }
+  if (el.btnClearCourseSearch && el.courseSearchInput) {
+    el.btnClearCourseSearch.addEventListener("click", () => {
+      state.courseFilter = "";
+      el.courseSearchInput.value = "";
+      el.btnClearCourseSearch.classList.add("hidden");
+      renderCourseCarousel();
+      if (getFilteredCourses().length) selectCourse(0, false);
+      el.courseSearchInput.focus();
+    });
+  }
   el.btnViewerClose.addEventListener("click", () => closeRoundViewer());
   el.viewerBackdrop.addEventListener("click", () => closeRoundViewer());
   el.viewerTabScorecard.addEventListener("click", () => setViewerTab("scorecard"));
@@ -1129,11 +1175,30 @@ async function loadCourses() {
   }
 }
 
+function getFilteredCourses() {
+  const q = (state.courseFilter || "").trim().toLowerCase();
+  if (!q) return state.courses;
+  return state.courses.filter((c) => {
+    const hay = [c.name, c.slug, c.city, c.region, c.country, c.location].filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function escapeText(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 function renderCourseCarousel() {
+  const list = getFilteredCourses();
   el.courseViewport.innerHTML = "";
   el.courseQuickPills.innerHTML = "";
 
-  state.courses.forEach((c, idx) => {
+  if (!list.length) {
+    el.courseViewport.innerHTML = `<div class="course-slide-card" style="text-align:center;"><p class="ios-sublabel">No courses match "${escapeText(state.courseFilter)}".</p></div>`;
+    return;
+  }
+
+  list.forEach((c, idx) => {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "course-slide-card";
@@ -1167,11 +1232,12 @@ function renderCourseCarousel() {
 }
 
 async function selectCourse(index, smoothScroll = true) {
-  if (!state.courses.length) return;
-  const max = state.courses.length - 1;
+  const list = getFilteredCourses();
+  if (!list.length) return;
+  const max = list.length - 1;
   const clamped = Math.max(0, Math.min(max, index));
   state.courseIndex = clamped;
-  el.courseCounter.textContent = `${clamped + 1} / ${state.courses.length}`;
+  el.courseCounter.textContent = `${clamped + 1} / ${list.length}`;
   el.coursePrevBtn.disabled = clamped === 0;
   el.courseNextBtn.disabled = clamped === max;
 
@@ -1189,7 +1255,7 @@ async function selectCourse(index, smoothScroll = true) {
   }
 
   try {
-    state.activeCourseDetails = await getCourseDetails(state.courses[clamped].id);
+    state.activeCourseDetails = await getCourseDetails(list[clamped].id);
     renderTeeCards(state.activeCourseDetails.tees || []);
   } catch (err) {
     showToast(err.message, "error");
@@ -1250,9 +1316,10 @@ function updateSetupSummary() {
 
 function buildHolesTemplate(holeFormat) {
   const fmt = normalizeHoleFormat(holeFormat);
-  const startHole = fmt === "back_9" ? 10 : 1;
-  const endHole = fmt === "front_9" ? 9 : 18;
   const courseHoles = state.activeCourseDetails?.holes || [];
+  const courseHoleCount = Number(state.activeCourseDetails?.total_holes || courseHoles.length || 18);
+  const startHole = fmt === "back_9" && courseHoleCount >= 18 ? 10 : 1;
+  const endHole = fmt === "front_9" ? Math.min(9, courseHoleCount) : courseHoleCount;
   const selectedTeeId = state.selectedTee?.id ? Number(state.selectedTee.id) : null;
   const defaultPars = [4, 5, 3, 4, 4, 4, 5, 3, 4, 4, 3, 5, 4, 3, 4, 5, 4, 4];
 
@@ -1477,13 +1544,11 @@ async function handleSaveHole() {
 }
 
 // ── Saved Rounds & Read-Only Round Viewer ───────────────────────────────────
-async function loadSavedRounds() {
-  if (!state.user) return;
-  try {
-    const rounds = await getRounds();
-    state.lastRoundsList = rounds;
-    renderResumeRoundBanner(rounds);
-    renderSavedRoundsList(el.savedRoundsList, rounds, {
+function renderCurrentRoundsList() {
+  renderSavedRoundsList(
+    el.savedRoundsList,
+    state.lastRoundsList || [],
+    {
       onViewRound: (roundId) => openRoundViewer(roundId),
       onOpenWizard: (roundId) => loadExistingRound(roundId, "scorecard"),
       onOpenDebrief: (roundId) => loadExistingRound(roundId, "debrief"),
@@ -1507,7 +1572,18 @@ async function loadSavedRounds() {
           showToast(err.message, "error");
         }
       },
-    });
+    },
+    state.roundsSort || "in_progress"
+  );
+}
+
+async function loadSavedRounds() {
+  if (!state.user) return;
+  try {
+    const rounds = await getRounds();
+    state.lastRoundsList = rounds;
+    renderResumeRoundBanner(rounds);
+    renderCurrentRoundsList();
   } catch (err) {
     showToast(err.message, "error");
   }

@@ -4,7 +4,7 @@ def validate_round(state: State):
     holes = state.get('holes', [])
     error = []
     
-    if len(holes) != 18 and len(holes) != 9:
+    if len(holes) not in (9, 12, 18):
         error.append(f"Incorrect Number of Holes: {len(holes)}")
         return {
             "validate_round": {
